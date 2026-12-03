@@ -11,7 +11,9 @@ Principles enforced here:
 
 * All source values are read as text; the original token is kept in
   ``raw_value`` (observations, attributes) or ``raw_attributes`` (events).
-* ``source_row`` is the physical line where the record starts (header = 1).
+* ``source_row`` is the physical line where the record starts in the original
+  file (header = 1 by default; ``read.header_row`` skips metadata lines above
+  the header without parsing them, and line numbers still count them).
 * Columns are resolved by alias; a missing required column or an ambiguous
   match is an error; a missing optional column is recorded, never guessed.
 * Source rows that cannot be used (no participant ID, missing/unparseable
@@ -202,6 +204,7 @@ class _ParsedFile:
     n_blank_lines: int
     n_padded: int
     overlong: list[tuple[int, list[str]]]  # (line, fields) rows with more fields than the header
+    n_lines_above_header: int = 0  # physical lines before read.header_row, skipped without parsing
 
 
 def _new_flags(n: int) -> list[list[str]]:
@@ -438,17 +441,24 @@ class _Engine:
     def _read(self, t: TableSpec, path: Path, rel: str) -> _ParsedFile:
         """Read a delimited file as text, tracking the physical start line of every record."""
         with open(path, encoding=t.read.encoding, newline="") as fh:
+            skipped = 0
+            while skipped < t.read.header_row - 1:  # lines above the header: counted, never parsed
+                if not fh.readline():
+                    raise IngestError(f"{rel}: file ends before the header on line {t.read.header_row} "
+                                      f"(read.header_row).")
+                skipped += 1
             reader = csv.reader(fh, delimiter=t.read.delimiter)
             try:
                 header = next(reader)
             except StopIteration as exc:
-                raise IngestError(f"{rel}: file is empty.") from exc
+                raise IngestError(f"{rel}: file is empty." if not skipped else
+                                  f"{rel}: no header on line {t.read.header_row} (read.header_row).") from exc
             names = _dedupe_header(header)
             records, lines, overlong = [], [], []
             blank = padded = 0
-            next_start = reader.line_num + 1
+            next_start = skipped + reader.line_num + 1
             for rec in reader:
-                start, next_start = next_start, reader.line_num + 1
+                start, next_start = next_start, skipped + reader.line_num + 1
                 if not rec:
                     blank += 1
                     continue
@@ -460,7 +470,7 @@ class _Engine:
                     rec = rec + [""] * (len(names) - len(rec))
                 records.append(rec)
                 lines.append(start)
-            n_lines = reader.line_num
+            n_lines = skipped + reader.line_num
         df = pd.DataFrame(records, columns=names, dtype=object)
         na = set(t.read.na_values)
         if len(df):
@@ -472,7 +482,7 @@ class _Engine:
                 raise IngestError(f"{rel}: columns {header_map[norm]!r} and {col!r} are indistinguishable after normalisation.")
             header_map[norm] = col
         return _ParsedFile(df, pd.Series(lines, index=df.index, dtype="Int64"), header_map, n_lines,
-                           len(records) + len(overlong), blank, padded, overlong)
+                           len(records) + len(overlong), blank, padded, overlong, skipped)
 
     def _resolve(self, table: str, rel: str, role: str, aliases: tuple[str, ...], header_map: dict[str, str],
                  required: bool) -> str | None:
@@ -817,11 +827,15 @@ class _Engine:
             pf.header_map = {k: v for k, v in pf.header_map.items() if v not in dropped}
 
         rs = self._step(f"{t.name}.read", "read", t.name, None, function="core.ingest.read_delimited")
-        rs.notes.add("all values read as text; source_row = physical start line (header = 1)")
+        rs.notes.add(f"all values read as text; source_row = physical start line (header = {t.read.header_row})")
         self._count(rs, pf.n_records, len(pf.df), encoding=t.read.encoding, delimiter=t.read.delimiter)
         rs.fixed_params["files"] = rs.fixed_params.get("files", 0) + 1
         rs.fixed_params["blank_lines_skipped"] = rs.fixed_params.get("blank_lines_skipped", 0) + pf.n_blank_lines
         rs.fixed_params["short_rows_padded"] = rs.fixed_params.get("short_rows_padded", 0) + pf.n_padded
+        if t.read.header_row != 1:  # only logged when used, so default runs keep an identical log
+            rs.fixed_params["header_row"] = t.read.header_row
+            rs.fixed_params["lines_above_header_skipped"] = (rs.fixed_params.get("lines_above_header_skipped", 0)
+                                                             + pf.n_lines_above_header)
 
         df = pf.df
         empty = df.isna().all(axis=1) if len(df.columns) else pd.Series(True, index=df.index)

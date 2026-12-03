@@ -74,7 +74,7 @@ The aim is to extend the toolkit to other health domains, such as behavioural he
 | Annotation of documented issues, suspected anomalies, ambiguities and assumptions | Implemented |
 | Sampling origin per observation (native / interpolated / unknown; default unknown) with explicit inclusion policies | Implemented generically. Row-level classification of CGM values is not planned |
 | Shared and condition-specific concept registries with optional PGHD domain tags | Implemented. The four domain terms are fixed in code |
-| Configuration-driven CSV ingestion with provenance, rejected-record preservation and a plain-language ingestion report | Implemented, tested on a small synthetic example |
+| Configuration-driven CSV ingestion with provenance, rejected-record preservation and a plain-language ingestion report | Implemented, tested on a small synthetic example. Files with metadata lines above the header (e.g. LibreView exports) are read with `read: {header_row: N}`; tested on a synthetic LibreView-style file only |
 | Portability to a second real dataset (BIG IDEAs Lab: Dexcom G6, Empatica E4 heart rate, food log) | Ingestion and profiling run by configuration only, locally. See the [portability report](docs/portability_report.md) |
 | CGMacros ingestion (CGM, Fitbit, meals, participant attributes), checked against an independent reference profiler | Implemented, run locally only |
 | Definition-based consistency checks (first rule: non-HDL = total cholesterol − HDL) with reviewed approval | Implemented. Run on CGMacros in review mode (aggregate only) |
