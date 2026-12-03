@@ -403,16 +403,21 @@ class ReadSpec:
     delimiter: str = ","
     na_values: tuple[str, ...] = ("",)
     drop_columns: tuple[str, ...] = ()
+    header_row: int = 1  # 1-based physical line of the header; lines above it are skipped unparsed
 
     @classmethod
     def parse(cls, where: str, spec: Mapping[str, Any] | None) -> "ReadSpec":
         spec = spec or {}
-        _check_keys(where, spec, {"encoding", "delimiter", "na_values", "drop_columns"})
+        _check_keys(where, spec, {"encoding", "delimiter", "na_values", "drop_columns", "header_row"})
+        header_row = spec.get("header_row", 1)
+        if isinstance(header_row, bool) or not isinstance(header_row, int) or header_row < 1:
+            raise ConfigError(f"{where}.header_row: expected a whole number >= 1 (1-based line), got {header_row!r}.")
         return cls(
             encoding=spec.get("encoding", "utf-8-sig"),
             delimiter=spec.get("delimiter", ","),
             na_values=tuple(str(v) for v in spec.get("na_values", [""])),
             drop_columns=tuple(spec.get("drop_columns") or ()),
+            header_row=header_row,
         )
 
 

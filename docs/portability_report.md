@@ -110,7 +110,7 @@ The M3 breakfast task and the M4 experiment were designed on CGMacros. Running t
 
 **Limitations exposed**
 - **No file-exclusion option.** Excluding one file meant splitting a glob into two tables.
-- **No header-less read option**, and only one timestamp format per table.
+- **Header handling.** *Update (2026-12-03):* `read.header_row` now reads files whose header is not on the first line (for example a LibreView export, which has a metadata line above the header). Lines above the header are skipped without being parsed and counted in the ingestion report; source rows and file hashes still refer to the original file. Files with no header row at all (issue 1 in §4) still cannot be read, and there is still only one timestamp format per table.
 - **No item-to-meal aggregation.** Task definitions assume labelled meals.
 - **Concept coverage.** There are no concepts yet for accelerometry, blood volume pulse, electrodermal activity, inter-beat interval or skin temperature.
 

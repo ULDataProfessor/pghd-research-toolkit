@@ -319,6 +319,14 @@ def render_report(ctx: ReportContext) -> str:
                   "Blank lines skipped", "Short rows padded"], rows))
         w("Records are counted per source row. One source row can produce several standardised records "
           "(for example several streams measured at the same time).\n")
+        above = [(r.table, r.params.get("header_row"), r.params["lines_above_header_skipped"])
+                 for r in ctx.log if r.operation == "read" and "lines_above_header_skipped" in r.params]
+        if above:
+            w("Lines above the header (for example an export's metadata line) were skipped without being parsed "
+              "(`read.header_row`). Physical lines and source rows still count them, so source rows match the "
+              "original files:\n")
+            w(_table(["Table", "Header on line", "Lines above header skipped"],
+                     [[tname, _n(int(h)), _n(int(n))] for tname, h, n in above]))
         w("<details><summary>Files processed</summary>\n")
         w(_table(["Table", "File", "Data records", "Rejected", "Participants"],
                  [[r.table, r.source_file, _n(r.n_records), _n(r.n_rejected), _n(r.n_participants)]

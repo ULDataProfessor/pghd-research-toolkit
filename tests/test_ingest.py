@@ -8,7 +8,8 @@ import pytest
 
 from pghd_ready.conditions.cardiometabolic.schemas import meal_event_schema
 from pghd_ready.core.config import ConfigError, SourceConfig
-from pghd_ready.core.ingest import IngestError, ingest_source, write_outputs
+from pghd_ready.core.ingest import IngestError, ingest_and_write, ingest_source, write_outputs
+from pghd_ready.core.provenance import sha256_file
 from pghd_ready.core.io import read_table
 from pghd_ready.core.schemas import observation_schema, participant_attribute_schema, rejected_record_schema
 from pghd_ready.core.transforms import TransformError
@@ -84,6 +85,61 @@ def test_source_row_points_at_the_right_text(result, wide):
     lines = (root / "device_export/user_03/user_03.csv").read_text().splitlines()
     for r in _obs(result, "patch_a", 3).itertuples():
         assert lines[r.source_row - 1].split(",")[1] == r.raw_value
+
+
+# ---------------------------------------------------------------- read.header_row (metadata line above the header)
+def test_libreview_metadata_line_needs_header_row(tmp_path):
+    root = syn.write_libreview_source(tmp_path / "raw")
+    with pytest.raises(IngestError, match="required column for timestamp not found"):
+        ingest_source(SourceConfig.from_mapping(syn.libreview_config()), root, syn.concepts())
+
+
+def test_header_row_skips_metadata_and_keeps_physical_lines(tmp_path):
+    root = syn.write_libreview_source(tmp_path / "raw")
+    res = ingest_source(SourceConfig.from_mapping(syn.libreview_config({"header_row": 2})), root, syn.concepts())
+    obs = res.observations.sort_values("source_row")
+    # metadata line 1, header line 2; historic readings on lines 3, 4, 6 (line 5 is a scan)
+    assert obs.source_row.tolist() == [3, 4, 6]
+    assert obs.raw_value.tolist() == ["5.4", "6.1", "7.0"]
+    lines = (root / "lv01/glucose.csv").read_text().splitlines()
+    for r in obs.itertuples():
+        assert lines[r.source_row - 1].split(",")[4] == r.raw_value
+    fs = res.file_stats.iloc[0]
+    assert (fs.n_physical_lines, fs.n_records, fs.n_rejected) == (6, 4, 0)
+    read = next(r for r in res.transform_log.records if r.operation == "read")
+    assert read.params["header_row"] == 2 and read.params["lines_above_header_skipped"] == 1
+
+
+def test_header_row_is_reported_and_input_hash_is_of_the_original_file(tmp_path):
+    root = syn.write_libreview_source(tmp_path / "raw")
+    cfg = syn.write_config(tmp_path / "source.yaml", syn.libreview_config({"header_row": 2}))
+    out = tmp_path / "processed"
+    ingest_and_write(cfg, syn.concepts(), root, out, base_dir=tmp_path, record_git=False)
+    manifest = json.loads((out / "_provenance" / "manifest.json").read_text())
+    assert [i["sha256"] for i in manifest["inputs"] if i["path"].endswith("glucose.csv")] == \
+        [sha256_file(root / "lv01/glucose.csv")]
+    report = (out / "ingestion_report.md").read_text()
+    assert "| libreview | 2 | 1 |" in report
+
+
+def test_default_header_row_leaves_the_read_log_unchanged(result):
+    read = [r for r in result.transform_log.records if r.operation == "read"]
+    assert read and all("header_row" not in r.params and "lines_above_header_skipped" not in r.params for r in read)
+    assert all("(header = 1)" in r.notes for r in read)
+
+
+@pytest.mark.parametrize("bad", [0, -1, True, "2", 1.5])
+def test_header_row_must_be_a_positive_whole_number(bad):
+    with pytest.raises(ConfigError, match="header_row"):
+        SourceConfig.from_mapping(syn.libreview_config({"header_row": bad}))
+    with pytest.raises(ConfigError, match="unknown keys"):
+        SourceConfig.from_mapping(syn.libreview_config({"header_rows": 2}))
+
+
+def test_header_row_beyond_end_of_file_fails(tmp_path):
+    root = syn.write_libreview_source(tmp_path / "raw")
+    with pytest.raises(IngestError, match="ends before the header on line 9"):
+        ingest_source(SourceConfig.from_mapping(syn.libreview_config({"header_row": 9})), root, syn.concepts())
 
 
 # ---------------------------------------------------------------- rejected records keep their content
