@@ -14,6 +14,15 @@ Research-specific definitions (owner decisions, 2026-11-25) implemented here, on
   negatively; nothing is clamped. The integral needs readings exactly at both window ends (no
   extrapolation), and no interval between consecutive readings longer than ``outcome.max_gap_min[device]``
   (the trapezoid implies a straight line across each interval).
+* **Anchor** (``outcome.anchor``): ``exact`` (default) takes both windows relative to the recorded meal
+  time t0. ``nearest_reading`` first moves t0, per device, to the nearest admitted reading within half the
+  device's documented native interval (M1 ``declared_native_interval_s``; inclusive; the earlier reading wins
+  a tie) and takes both windows relative to that reading, following Hengist et al., Am J Clin Nutr
+  2025;121(1):74-82 (doi:10.1016/j.ajcnut.2024.10.007). The quoted alignment sentence is from its medRxiv
+  preprint (doi:10.1101/2023.06.14.23291406, PMC10371100): "Data were aligned to the nearest 15-minute
+  (Abbott) or 5-minute (Dexcom) CGM reading for calculation of post-meal responses." The preprint gives no
+  tolerance or tie rule; those two are operational choices here. The signed shift is recorded as ``anchor_shift_s``. With no reading within tolerance
+  the outcome is not calculable (``no_reading_near_anchor``). Eligibility (meal separation) still uses t0.
 * If a required parameter is undecided (null), outcomes are not computed (``parameter_undecided``).
 * Sampling origin is carried through unchanged; readings are admitted only by the configured policy.
 """
@@ -34,10 +43,16 @@ import yaml
 from ....core import alignment as al
 from ....core import eligibility as el
 from ....core.provenance import RunManifest, config_hash
-from ....core.sampling import InclusionPolicy
+from ....core.sampling import InclusionPolicy, select_observations
 
 CRITERIA = ["no_meal_before", "no_meal_after", "device_readings_present"]
-OUTCOME_REASONS = ["parameter_undecided", "unit_mismatch", "value_missing", "duplicate_timestamp",
+ANCHORS = ("exact", "nearest_reading")
+HENGIST_2023 = ("Hengist A, Ong JA, McNeel K, Guo J, Hall KD. Imprecision nutrition? Intraindividual variability of "
+                "glucose responses to duplicate presented meals in adults without diabetes. Am J Clin Nutr. "
+                "2025;121(1):74–82 (doi:10.1016/j.ajcnut.2024.10.007). The quoted sentence is from its medRxiv "
+                "preprint (doi:10.1101/2023.06.14.23291406, PMC10371100): \"Data were aligned to the nearest "
+                "15-minute (Abbott) or 5-minute (Dexcom) CGM reading for calculation of post-meal responses.\"")
+OUTCOME_REASONS = ["parameter_undecided", "no_reading_near_anchor", "unit_mismatch", "value_missing", "duplicate_timestamp",
                    "insufficient_baseline_readings", "no_outcome_readings", "missing_reading_at_window_start",
                    "missing_reading_at_window_end", "gap_exceeds_max"]
 
@@ -63,7 +78,54 @@ def load_task(path: str | Path) -> dict:
         values = spec[block].get(key)
         if not isinstance(values, dict) or set(values) != set(spec["devices"]):
             raise ValueError(f"Task config: {block}.{key} must list every device (null = undecided).")
+    if spec["outcome"].get("anchor", "exact") not in ANCHORS:
+        raise ValueError(f"Task config: outcome.anchor must be one of {list(ANCHORS)}.")
     return spec
+
+
+def anchor_mode(spec: Mapping[str, Any]) -> str:
+    return spec["outcome"].get("anchor", "exact")
+
+
+def documented_intervals(streams: pd.DataFrame | None, dataset: str, devices: list[str]) -> dict[str, float]:
+    """Documented native interval (s) per device from the M1 streams table; never inferred from the data."""
+    if streams is None:
+        raise ValueError("outcome.anchor nearest_reading needs the M1 streams table (documented native intervals).")
+    out = {}
+    for dev in devices:
+        vals = streams.loc[(streams["source_dataset"] == dataset) & (streams["stream_id"] == dev),
+                           "declared_native_interval_s"].dropna().unique()
+        if len(vals) != 1:
+            raise ValueError(f"outcome.anchor nearest_reading: device {dev!r} needs exactly one documented native "
+                             f"interval (declared_native_interval_s), found {sorted(vals)}.")
+        out[dev] = float(vals[0])
+    return out
+
+
+def nearest_reading_anchors(meals: pd.DataFrame, obs: pd.DataFrame, intervals: Mapping[str, float],
+                            policy: str) -> pd.DataFrame:
+    """Per (meal, device): the admitted reading nearest to the meal time within half the documented interval.
+
+    Returns event_id, stream_id, anchor_time (NaT if none within tolerance) and anchor_shift_s (reading - meal, s).
+    The tolerance is inclusive; of two equally near readings the earlier is used.
+    """
+    obs = select_observations(obs[obs["timestamp"].notna()], policy)
+    rows = []
+    for (pid, dev), g in meals.groupby(["participant_id", "stream_id"], sort=True):
+        t = pd.DatetimeIndex(obs.loc[(obs["participant_id"] == pid) & (obs["stream_id"] == dev), "timestamp"])
+        t = t.unique().sort_values()
+        tol = intervals[dev] / 2.0
+        for eid, t0 in zip(g["event_id"], g["start_time"]):
+            best, shift = None, np.nan
+            i = int(t.searchsorted(t0, side="left"))
+            near = [t[j] for j in (i - 1, i) if 0 <= j < len(t)]  # earlier first: wins a tie
+            if near:
+                cand = min(near, key=lambda x: abs((x - t0).total_seconds()))
+                if abs((cand - t0).total_seconds()) <= tol:
+                    best, shift = cand, float((cand - t0).total_seconds())
+            rows.append({"event_id": eid, "stream_id": dev, "anchor_time": pd.NaT if best is None else best,
+                         "anchor_shift_s": shift})
+    return pd.DataFrame(rows, columns=["event_id", "stream_id", "anchor_time", "anchor_shift_s"])
 
 
 def _select(events: pd.DataFrame, sel: Mapping[str, str]) -> pd.DataFrame:
@@ -80,7 +142,7 @@ def signed_iauc(offsets_s: np.ndarray, values: np.ndarray, baseline: float) -> f
     return float(np.sum((y[1:] + y[:-1]) / 2.0 * np.diff(t)))
 
 
-def _outcome(win: pd.DataFrame, device: str, spec: dict) -> dict[str, Any]:
+def _outcome(win: pd.DataFrame, device: str, spec: dict, anchored: bool = True) -> dict[str, Any]:
     """Baseline and outcome for one candidate; never substitutes a definition or fills a value."""
     b_spec, o_spec, unit = spec["baseline"], spec["outcome"], spec["glucose"]["unit"]
     base = win[win["window"] == "baseline"]
@@ -107,6 +169,8 @@ def _outcome(win: pd.DataFrame, device: str, spec: dict) -> dict[str, Any]:
     if min_n is None or max_gap is None:
         r["outcome_status"] = "not_computed"
         return fail("parameter_undecided")
+    if not anchored:
+        return fail("no_reading_near_anchor")
     if (win["unit"] != unit).any():
         return fail("unit_mismatch")
     if win["value"].isna().any():
@@ -150,7 +214,7 @@ def analysis_schema(predictor_cols: list[str]) -> pa.DataFrameSchema:
 
 
 def run_task(spec: dict, observations: pd.DataFrame, events: pd.DataFrame,
-             attributes: pd.DataFrame) -> TaskResult:
+             attributes: pd.DataFrame, streams: pd.DataFrame | None = None) -> TaskResult:
     ds, devices = spec["dataset"], list(spec["devices"])
     events = events[events["source_dataset"] == ds]
     obs = observations[(observations["source_dataset"] == ds) & observations["stream_id"].isin(devices)
@@ -173,17 +237,37 @@ def run_task(spec: dict, observations: pd.DataFrame, events: pd.DataFrame,
 
     eligible = ledger[ledger["status"] == el.ELIGIBLE]
     b, o = spec["baseline"], spec["outcome"]
-    windows = al.extract_windows(
-        eligible.drop_duplicates("event_id")[["event_id", "participant_id", "start_time"]], obs, devices,
-        [al.Window("baseline", b["start_min"] * 60, b["end_min"] * 60, closed="left"),
-         al.Window("outcome", o["start_min"] * 60, o["end_min"] * 60, closed="both")],
-        spec["sampling_origin"]["policy"])
+    policy = spec["sampling_origin"]["policy"]
+    wins = [al.Window("baseline", b["start_min"] * 60, b["end_min"] * 60, closed="left"),
+            al.Window("outcome", o["start_min"] * 60, o["end_min"] * 60, closed="both")]
+    nearest = anchor_mode(spec) == "nearest_reading"
+    if not nearest:
+        windows = al.extract_windows(
+            eligible.drop_duplicates("event_id")[["event_id", "participant_id", "start_time"]], obs, devices,
+            wins, policy)
+    else:  # windows relative to the nearest reading, per device (Hengist et al., Am J Clin Nutr 2025)
+        intervals = documented_intervals(streams, ds, devices)
+        anchors = nearest_reading_anchors(eligible[["event_id", "participant_id", "stream_id", "start_time"]], obs,
+                                          intervals, policy)
+        ok = anchors[anchors["anchor_time"].notna()].merge(
+            eligible[["event_id", "participant_id"]].drop_duplicates("event_id"), on="event_id")
+        parts = [al.extract_windows(g.rename(columns={"anchor_time": "start_time"})
+                                    [["event_id", "participant_id", "start_time"]], obs, [dev], wins, policy)
+                 for dev, g in ok.groupby("stream_id", sort=True)]
+        parts = [p for p in parts if len(p)]
+        windows = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=al.WINDOW_COLUMNS)
+        windows = windows.sort_values(["event_id", "stream_id", "window", "timestamp"], kind="mergesort")
+        anchored = set(zip(ok["event_id"], ok["stream_id"]))
     windows = windows.merge(eligible[["event_id", "stream_id"]], on=["event_id", "stream_id"])  # eligible pairs only
 
     by_key = {k: g for k, g in windows.groupby(["event_id", "stream_id"])}
     empty = windows.iloc[0:0]
-    outcomes = pd.DataFrame([{"event_id": e, "stream_id": s, **_outcome(by_key.get((e, s), empty), s, spec)}
+    outcomes = pd.DataFrame([{"event_id": e, "stream_id": s,
+                              **_outcome(by_key.get((e, s), empty), s, spec, not nearest or (e, s) in anchored)}
                              for e, s in zip(eligible["event_id"], eligible["stream_id"])])
+    if nearest:
+        outcomes = outcomes.merge(anchors[["event_id", "stream_id", "anchor_shift_s"]], on=["event_id", "stream_id"],
+                                  how="left")
     attrs = al.attributes_wide(attributes, spec["predictors"]["attributes"], dataset=ds)
     table = eligible[["participant_id", "event_id", "stream_id", "near_duplicate_flag"]
                      + spec["predictors"]["event"]].merge(outcomes, on=["event_id", "stream_id"], how="left")
@@ -194,14 +278,17 @@ def run_task(spec: dict, observations: pd.DataFrame, events: pd.DataFrame,
     ordered = (["participant_id", "event_id", "stream_id", "near_duplicate_flag", "outcome_status", "outcome_reason",
                 "iauc_signed_mgdl_min"] + predictor_cols
                + ["n_baseline_readings", "n_outcome_readings", "outcome_max_interval_s", "has_reading_at_window_start",
-                  "has_reading_at_window_end", "n_origin_native", "n_origin_interpolated", "n_origin_unknown"])
+                  "has_reading_at_window_end", "n_origin_native", "n_origin_interpolated", "n_origin_unknown"]
+               + (["anchor_shift_s"] if nearest else []))
     table = table[ordered].sort_values(["stream_id", "event_id"], kind="mergesort").reset_index(drop=True)
     table = analysis_schema([c for c in predictor_cols if c != "baseline_glucose_mgdl"]).validate(table)
     return TaskResult(ledger=ledger, funnel=fun, windows=windows, analysis_table=table,
-                      summary=summarise(ledger, table, spec, attrs.attrs.get("unit_mismatch", {})))
+                      summary=summarise(ledger, table, spec, attrs.attrs.get("unit_mismatch", {}),
+                                        intervals if nearest else None))
 
 
-def summarise(ledger: pd.DataFrame, table: pd.DataFrame, spec: dict, unit_mismatch: Mapping[str, int]) -> dict:
+def summarise(ledger: pd.DataFrame, table: pd.DataFrame, spec: dict, unit_mismatch: Mapping[str, int],
+              intervals: Mapping[str, float] | None = None) -> dict:
     out: dict[str, Any] = {"devices": {}}
     for dev in spec["devices"]:
         lg, t = ledger[ledger["stream_id"] == dev], table[table["stream_id"] == dev]
@@ -231,6 +318,13 @@ def summarise(ledger: pd.DataFrame, table: pd.DataFrame, spec: dict, unit_mismat
                 "n": int(len(calc)), "mean": float(calc.mean()), "sd": float(calc.std(ddof=1)) if len(calc) > 1 else None,
                 "p25": float(calc.quantile(0.25)), "median": float(calc.median()), "p75": float(calc.quantile(0.75)),
                 "min": float(calc.min()), "max": float(calc.max()), "n_negative": int((calc < 0).sum())}
+        if intervals is not None:  # only with outcome.anchor nearest_reading, so default summaries are unchanged
+            sh = t["anchor_shift_s"].dropna()
+            out["devices"][dev]["anchor"] = {
+                "method": "nearest_reading", "tolerance_s": intervals[dev] / 2.0,
+                "anchored": int(len(sh)), "not_anchored": int(t["anchor_shift_s"].isna().sum()),
+                "shifted": int((sh != 0).sum()), "abs_shift_s_median": _q(sh.abs(), 0.5),
+                "abs_shift_s_max": _q(sh.abs(), 1.0)}
     out["attribute_unit_mismatch"] = dict(unit_mismatch)
     return out
 
@@ -238,6 +332,25 @@ def summarise(ledger: pd.DataFrame, table: pd.DataFrame, spec: dict, unit_mismat
 def _q(s: pd.Series, p: float) -> float | None:
     s = s.dropna()
     return None if s.empty else float(s.quantile(p))
+
+
+def _anchor_section(s: Mapping[str, Any]) -> list[str]:
+    L = ["## Meal anchor: nearest CGM reading", "",
+         "Baseline and outcome windows are taken relative to the CGM reading nearest to the recorded meal time, per "
+         "device, if it lies within half the device's documented native interval (inclusive; the earlier reading is "
+         "used when two are equally near). Otherwise the outcome is not calculable (`no_reading_near_anchor`). "
+         "Meal separation (eligibility) still uses the recorded meal time. Minimum baseline readings and the longest "
+         f"interval the trapezoid may span are unchanged. Alignment to the nearest reading follows {HENGIST_2023} "
+         "The preprint states no tolerance or tie rule: half the documented interval and the earlier-reading tie rule "
+         "are operational choices of this toolkit, not clinically validated, and this task's baseline definition "
+         "is its own, not the source's.", "",
+         "| Device | Tolerance (s) | Anchored | Not anchored | Shifted | Absolute shift, s (median / max) |",
+         "|---|---|---|---|---|---|"]
+    for dev, d in s["devices"].items():
+        a = d["anchor"]
+        L.append(f"| {dev} | {a['tolerance_s']:g} | {a['anchored']} | {a['not_anchored']} | {a['shifted']} | "
+                 f"{a['abs_shift_s_median']} / {a['abs_shift_s_max']} |")
+    return L + [""]
 
 
 def render_report(spec: dict, result: TaskResult, provenance: Mapping[str, Any]) -> str:
@@ -249,6 +362,7 @@ def render_report(spec: dict, result: TaskResult, provenance: Mapping[str, Any])
          f"- Task config sha256: `{provenance['task_config_sha256']}`; code: `{provenance['git_commit']}`",
          f"- Sampling-origin policy: `{spec['sampling_origin']['policy']}`", "",
          "## Sampling origin and interpretation", "", spec["sampling_origin"]["note"].strip(), "",
+         *(_anchor_section(s) if anchor_mode(spec) == "nearest_reading" else []),
          "## Eligibility (per device)", "", "| Device | Step | Criterion | Excluded | Not evaluable | Remaining |",
          "|---|---|---|---|---|---|"]
     for r in f.itertuples():
@@ -320,8 +434,13 @@ def run(task_path: str | Path, m1_dir: str | Path, out_dir: str | Path, base_dir
     for p in inputs.values():
         if not p.exists():
             raise FileNotFoundError(f"M1 output not found: {p}")
+    if anchor_mode(spec) == "nearest_reading":  # documented native intervals come from the M1 streams table
+        inputs["streams"] = m1 / "streams.parquet"
+        if not inputs["streams"].exists():
+            raise FileNotFoundError(f"M1 output not found: {inputs['streams']}")
     result = run_task(spec, pd.read_parquet(inputs["observations"]), pd.read_parquet(inputs["events"]),
-                      pd.read_parquet(inputs["participant_attributes"]))
+                      pd.read_parquet(inputs["participant_attributes"]),
+                      pd.read_parquet(inputs["streams"]) if "streams" in inputs else None)
     out.mkdir(parents=True, exist_ok=True)
     manifest = RunManifest(f"task:{spec['task']}", base_dir)
     for p in [*inputs.values(), Path(task_path)]:
