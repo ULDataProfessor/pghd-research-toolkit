@@ -94,7 +94,7 @@ tables:
         native_interval_s: 1                     # PAGE: HR at 1 Hz
 
   # ---------------------------------------------------------------- food log (one row per food item)
-  # Source defect (owner decision 2026-11-27): 003/Food_Log_003.csv has no header row and 11 fields per
+  # Source defect: 003/Food_Log_003.csv has no header row and 11 fields per
   # row against 14 in every other food log, so three columns are missing and cannot be identified.
   # It is excluded rather than mapped by guesswork; 003's Dexcom and HR files are still ingested.
   # The engine has no file-exclusion option, so the glob is split into two tables that skip 003:

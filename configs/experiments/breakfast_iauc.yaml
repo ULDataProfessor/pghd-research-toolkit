@@ -1,12 +1,12 @@
-# M4 predictive research demonstration: breakfast iAUC (CGMacros). Owner decisions P-1..P-8, 2026-11-25.
+# Predictive research demonstration: breakfast iAUC (CGMacros). All settings were fixed before the first run.
 # Internal participant-level validation within CGMacros only; not external validation, not a clinical model.
 experiment: breakfast_iauc
 version: "0.1.0"
 module: pghd_ready.conditions.cardiometabolic.experiments.breakfast_iauc
-input_task: postprandial_breakfast      # M3 analysis table, calculable rows only
+input_task: postprandial_breakfast      # breakfast analysis table (pghd-ready prepare), calculable rows only
 
-target: iauc_signed_mgdl_min            # signed iAUC as computed in M3; negatives kept, nothing clamped
-predictors:                             # the approved M3 predictor set, unchanged (enforced in code)
+target: iauc_signed_mgdl_min            # signed iAUC as computed by the task; negatives kept, nothing clamped
+predictors:                             # the task's fixed predictor set, unchanged (enforced in code)
   - energy_kcal
   - carbohydrate_g
   - protein_g
@@ -17,16 +17,16 @@ predictors:                             # the approved M3 predictor set, unchang
   - body_mass_index
   - age
 
-devices: [libre_pro, dexcom_g6]         # analysed independently, never pooled; no primary device (P-6)
+devices: [libre_pro, dexcom_g6]         # analysed independently, never pooled; no primary device
 
 validation:
-  scheme: leave_one_participant_out     # P-3; no hold-out set, no nested CV, no tuning
+  scheme: leave_one_participant_out     # no hold-out set, no nested CV, no tuning
   group: participant_id
 
 models:
   naive: {}                             # training-fold mean of the target
   linear: {}                            # ordinary least squares with intercept (numpy; no scikit-learn needed)
-  random_forest:                        # P-7: fixed in advance; needs the optional 'experiment' extra
+  random_forest:                        # fixed in advance; needs the optional 'experiment' extra
     n_estimators: 500
     min_samples_leaf: 5
     max_features: 1.0
@@ -39,12 +39,12 @@ analyses:
   - name: no_baseline_glucose           # sensitivity: interpolation-related leakage through the baseline predictor
     subset: all_calculable
     drop_predictors: [baseline_glucose_mgdl]
-  - name: common_breakfasts             # sensitivity (P-5): breakfasts calculable on every device, still per device
+  - name: common_breakfasts             # sensitivity analysis: breakfasts calculable on every device, still per device
     subset: common_breakfasts
     drop_predictors: []
 
 metrics:
-  primary: participant_macro_mae        # P-8 + owner requirement: MAE per held-out participant, then averaged
+  primary: participant_macro_mae        # MAE per held-out participant, then averaged
 
 bootstrap:                              # whole participants are resampled, never individual breakfasts
   resamples: 2000

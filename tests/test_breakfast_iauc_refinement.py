@@ -1,4 +1,4 @@
-"""M4 refinement (collinearity, fasting glucose, ridge): fold isolation, selection, join rules, outputs. Synthetic only."""
+"""Model refinement (collinearity, fasting glucose, ridge): fold isolation, selection, join rules, outputs. Synthetic only."""
 
 import json
 from pathlib import Path
@@ -241,7 +241,7 @@ def test_end_to_end_outputs_lineage_and_reference_untouched(tmp_path):
     before = {p.name: sha256_file(p) for p in ref.iterdir()}
     out = tmp_path / "out"
     rf.run(cfg_path, task, m1, ref, out, tmp_path)
-    assert before == {p.name: sha256_file(p) for p in ref.iterdir()}                       # M4 outputs unchanged
+    assert before == {p.name: sha256_file(p) for p in ref.iterdir()}                       # reference outputs unchanged
     for f in ("split_assignments.parquet", "oof_predictions.parquet", "fold_coefficients.parquet", "metrics.json",
               "model_metadata.json", "refinement_report.md", "refinement_manifest.json"):
         assert (out / f).exists()

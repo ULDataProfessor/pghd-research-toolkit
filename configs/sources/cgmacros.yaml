@@ -1,18 +1,18 @@
 # CGMacros v1.0.0 (PhysioNet, CC BY-NC-SA 4.0) - source configuration for the generic ingestion engine.
 #
-# M1c-1 scope: base ingestion only. No custom Python, no CGM sampling-origin classifier:
+# Scope: base ingestion only. No custom Python, no CGM sampling-origin classifier:
 # CGM readings keep is_interpolated = unknown. The dataset authors document (Das et al. 2025,
 # Scientific Data, doi:10.1038/s41597-025-05851-7) that Libre (15-min) and Dexcom (5-min) readings
 # were linearly interpolated to 1-minute intervals before release, so each CGM column mixes
 # original and interpolated values. PGHD-Ready does not resample, interpolate or classify CGM values
 # and has not verified the origin of any individual value; row-level classification is deferred.
 #
-# Validation principle (owner decision 2026-11-24): a source configuration contains only
+# Validation principle: a source configuration contains only
 # SOURCE-CONFORMANCE rules, i.e. constraints the source itself documents (device reporting limits,
 # definitional ranges such as percentages, documented error codes). It does NOT contain the
 # dataset's observed min/max ranges from the data dictionary: those describe CGMacros, not
 # real-world validity. Real-world plausibility (implausible / unusual-but-possible / inconsistent)
-# is concept-level, reference-backed work for M2 and is not applied at ingestion.
+# is concept-level, reference-backed data-quality work and is not applied at ingestion.
 #
 # Run (data stays local and git-ignored):
 #   pghd-ready ingest --source configs/sources/cgmacros.yaml \
@@ -148,7 +148,7 @@ tables:
             snack: [Snack, snack, Snacks, snacks]
         attributes:
           # nutrients: no range rules (dictionary ranges are descriptive/unreliable; meal values cannot be
-          # assessed in isolation). Consistency checks (e.g. Atwater energy) are M2 candidates.
+          # assessed in isolation). Consistency checks (e.g. Atwater energy) belong to data-quality assessment, not ingestion.
           energy_kcal: {column: [Calories], unit: kcal}
           carbohydrate_g: {column: [Carbs], unit: g}
           protein_g: {column: [Protein], unit: g}
@@ -166,7 +166,7 @@ tables:
 
   # ---------------------------------------------------------------- one row per participant
   # No observed-range rules: the DD-BIO ranges equal this dataset's observed min/max. Real-world
-  # plausibility (with references) is M2 work. Only documented error codes are applied here.
+  # plausibility (with references) belongs to data-quality assessment. Only documented error codes are applied here.
   - name: bio
     files: {path: bio.csv}
     participant_id: {from: column, column: [subject], format: "{0:0>3}"}
@@ -179,7 +179,7 @@ tables:
       - {concept: body_height, column: [Height], unit: "[in_i]"}
       # HbA1c is reported in NGSP/DCCT % although DD-BIO labels the unit mmol/mol (documentation error; evidence:
       # Das et al. 2025, Table 2 reports HbA1c (%) 6.16 +/- 0.91 and the group cut-offs <5.7 / 5.7-6.4 / >6.4 %).
-      # Values are stored unchanged; no conversion. See the private data inventory.
+      # Values are stored unchanged; no conversion.
       - concept: hba1c
         column: [A1c PDL (Lab)]
         unit: "%"
@@ -199,7 +199,7 @@ tables:
          measured_at_raw: [Collection time PDL (Lab)],
          rules: [{when: {equals: 400}, flag: documented_error_code}]}      # DD-BIO documented error code
       # Cholesterol/HDL ratio: no rule. The single value of 400 (same record as the LDL/VLDL error codes)
-      # is recorded in the private data inventory; a reusable cross-field check (ratio vs TC/HDL) is M2 work.
+      # is kept as reported; a reusable cross-field check (ratio vs TC/HDL) would belong to data-quality assessment.
       - {concept: cholesterol_hdl_ratio, column: [Cho/HDL Ratio], unit: "1",
          measured_at_raw: [Collection time PDL (Lab)]}
       # Fingersticks (DD-BIO: taken on day 1; only clock times are recorded, so no timestamp is built)

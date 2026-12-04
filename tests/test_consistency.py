@@ -1,4 +1,4 @@
-"""M2a consistency checks (first slice: non-HDL = TC - HDL). Synthetic data only; no CGMacros data is read."""
+"""Consistency checks (non-HDL = TC - HDL). Synthetic data only; no CGMacros data is read."""
 
 import copy
 import dataclasses
@@ -101,7 +101,7 @@ def test_shipped_rule_application_and_reference_load_approved_and_authorized():
     assert rule.target == cs.Term("non_hdl_cholesterol", "mg/dL")
     assert [(t.concept, t.unit, t.coefficient) for t in rule.operands] == [
         ("total_cholesterol", "mg/dL", Decimal(1)), ("hdl_cholesterol", "mg/dL", Decimal(-1))]
-    # technical approval by the owner (2026-11-25), bound to the reviewed rule content
+    # recorded technical approval (2026-11-25), bound to the reviewed rule content
     tr = rule.technical_review
     assert (tr.status, tr.by, tr.on) == ("technically_approved", "project owner", "2026-11-25")
     assert tr.content_sha256 == cs.rule_content_sha256(rule) == (
@@ -109,7 +109,7 @@ def test_shipped_rule_application_and_reference_load_approved_and_authorized():
     assert rule.clinical_review.status == "not_reviewed"
     assert refs[rule.reference_id].verified and "page II-7" in rule.reference_locator
     (app,) = apps
-    # review-mode run authorisation by the owner (2026-11-25), bound to the application content
+    # recorded review-mode run authorisation (2026-11-25), bound to the application content
     auth = app.run_authorization
     assert (auth.status, auth.by, auth.on) == ("review_mode_authorized", "project owner", "2026-11-25")
     assert auth.content_sha256 == cs.application_content_sha256(app, rule) == (
@@ -187,7 +187,7 @@ def test_shipped_rule_and_application_meet_the_new_safeguards():
     assert {t.concept for t in rule.operands} <= set(app.resolution)
     assert set(app.resolution) <= {rule.target.concept, *(t.concept for t in rule.operands)}
     assert all(app.assumptions[a].approved_by and app.assumptions[a].approved_on for a in app.assumption_ids)
-    # hashes are computable for the owner's review (values not asserted: they follow the shipped content)
+    # hashes are computable for review (values not asserted: they follow the shipped content)
     assert re.fullmatch(r"[0-9a-f]{64}", cs.rule_content_sha256(rule))
     assert re.fullmatch(r"[0-9a-f]{64}", cs.application_content_sha256(app, rule))
 

@@ -1,7 +1,7 @@
 # Cardiometabolic concept registry (v0.2).
 #
 # Scope: concepts specific to cardiometabolic research that are needed by current
-# sources (CGMacros in M1c, the synthetic demo). Condition-independent concepts
+# sources (CGMacros, the synthetic demo). Condition-independent concepts
 # (heart rate, activity, anthropometrics, demographics) live in
 # configs/concepts/shared.yaml; load both, e.g.
 #   --concepts configs/concepts/shared.yaml configs/conditions/cardiometabolic.yaml

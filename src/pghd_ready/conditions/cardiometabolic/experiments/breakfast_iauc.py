@@ -1,11 +1,11 @@
-"""Breakfast iAUC prediction experiment (M4): a bounded predictive research demonstration, not a framework.
+"""Breakfast iAUC prediction experiment: a bounded predictive research demonstration, not a framework.
 
-Owner decisions P-1..P-8 (2026-11-25), implemented here:
+Design choices, fixed before the first run and implemented here:
 
-* **Input:** the M3 breakfast analysis table, ``calculable`` rows only. The table's hash must match the M3
-  task manifest, and the per-device calculable counts must match the M3 task summary.
-* **Target:** the signed iAUC exactly as computed in M3 (negatives kept, nothing clamped or excluded).
-* **Predictors:** the approved set, unchanged (:data:`APPROVED_PREDICTORS`). An analysis may only *drop*
+* **Input:** the breakfast analysis table from ``pghd-ready prepare``, ``calculable`` rows only. The table's hash
+  must match the task manifest, and the per-device calculable counts must match the task summary.
+* **Target:** the signed iAUC exactly as computed by the task (negatives kept, nothing clamped or excluded).
+* **Predictors:** the task's fixed set, unchanged (:data:`APPROVED_PREDICTORS`). An analysis may only *drop*
   predictors (sensitivity analysis); outcome-window and identifier columns can never be used.
 * **Devices:** every step runs independently per device; nothing is pooled and no device is primary.
 * **Validation:** leave-one-participant-out (all breakfasts of a participant stay together). No hold-out set,
@@ -511,9 +511,9 @@ def run(config_path: str | Path, task_dir: str | Path, out_dir: str | Path, base
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m pghd_ready.conditions.cardiometabolic.experiments.breakfast_iauc",
-                                 description="M4 breakfast iAUC prediction experiment (internal LOPO validation).")
+                                 description="Breakfast iAUC prediction experiment (internal LOPO validation).")
     ap.add_argument("--config", required=True, type=Path, help="experiment config (configs/experiments/...)")
-    ap.add_argument("--task-dir", required=True, type=Path, help="M3 task output directory")
+    ap.add_argument("--task-dir", required=True, type=Path, help="Task output directory (pghd-ready prepare)")
     ap.add_argument("--out", required=True, type=Path, help="output directory (must be git-ignored)")
     ap.add_argument("--base-dir", type=Path, default=Path.cwd(), help="base for relative paths in the manifest")
     args = ap.parse_args(argv)

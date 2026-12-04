@@ -1,6 +1,6 @@
-"""Postprandial glucose-response task (M3 reference workflow): analytical preparation, no modelling.
+"""Postprandial glucose-response task (reference workflow): analytical preparation, no modelling.
 
-Research-specific definitions (owner decisions, 2026-11-25) implemented here, on top of the generic
+Research-specific definitions implemented here, on top of the generic
 :mod:`pghd_ready.core.alignment` and :mod:`pghd_ready.core.eligibility`:
 
 * **Candidates:** index meals (configured type/subtype) x CGM device; devices are never pooled.
@@ -16,7 +16,7 @@ Research-specific definitions (owner decisions, 2026-11-25) implemented here, on
   (the trapezoid implies a straight line across each interval).
 * **Anchor** (``outcome.anchor``): ``exact`` (default) takes both windows relative to the recorded meal
   time t0. ``nearest_reading`` first moves t0, per device, to the nearest admitted reading within half the
-  device's documented native interval (M1 ``declared_native_interval_s``; inclusive; the earlier reading wins
+  device's documented native interval (``declared_native_interval_s`` in the ingested streams table; inclusive; the earlier reading wins
   a tie) and takes both windows relative to that reading, following Hengist et al., Am J Clin Nutr
   2025;121(1):74-82 (doi:10.1016/j.ajcnut.2024.10.007). The quoted alignment sentence is from its medRxiv
   preprint (doi:10.1101/2023.06.14.23291406, PMC10371100): "Data were aligned to the nearest 15-minute
@@ -88,7 +88,7 @@ def anchor_mode(spec: Mapping[str, Any]) -> str:
 
 
 def documented_intervals(streams: pd.DataFrame | None, dataset: str, devices: list[str]) -> dict[str, float]:
-    """Documented native interval (s) per device from the M1 streams table; never inferred from the data."""
+    """Documented native interval (s) per device from the ingested streams table; never inferred from the data."""
     if streams is None:
         raise ValueError("outcome.anchor nearest_reading needs the M1 streams table (documented native intervals).")
     out = {}
@@ -426,7 +426,7 @@ def render_report(spec: dict, result: TaskResult, provenance: Mapping[str, Any])
 
 
 def run(task_path: str | Path, m1_dir: str | Path, out_dir: str | Path, base_dir: str | Path) -> TaskResult:
-    """Run the task on a finished M1 run (read-only) and write outputs, a manifest and an aggregate report."""
+    """Run the task on a finished ingestion run (read-only) and write outputs, a manifest and an aggregate report."""
     spec = load_task(task_path)
     m1, out = Path(m1_dir), Path(out_dir)
     inputs = {n: m1 / f"{n}.parquet" for n in ("observations", "events", "participant_attributes")}
@@ -434,7 +434,7 @@ def run(task_path: str | Path, m1_dir: str | Path, out_dir: str | Path, base_dir
     for p in inputs.values():
         if not p.exists():
             raise FileNotFoundError(f"M1 output not found: {p}")
-    if anchor_mode(spec) == "nearest_reading":  # documented native intervals come from the M1 streams table
+    if anchor_mode(spec) == "nearest_reading":  # documented native intervals come from the ingested streams table
         inputs["streams"] = m1 / "streams.parquet"
         if not inputs["streams"].exists():
             raise FileNotFoundError(f"M1 output not found: {inputs['streams']}")

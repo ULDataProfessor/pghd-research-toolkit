@@ -1,4 +1,4 @@
-"""M3 postprandial breakfast task: outcome definition, calculability, separation, end-to-end. Synthetic only."""
+"""Postprandial breakfast task: outcome definition, calculability, separation, end-to-end. Synthetic only."""
 
 import copy
 import json

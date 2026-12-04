@@ -1,6 +1,6 @@
 # Portability report: BIG IDEAs Lab glycemic and wearable dataset
 
-This report records what happened when PGHD-Ready was run on a second, independently collected dataset: what worked through configuration alone, what the source data turned out to contain, and what the run revealed about the toolkit. It is the portability test planned in the [roadmap](../README.md#project-status).
+This report records what happened when PGHD-Ready was run on a second, independently collected dataset: what worked through configuration alone, what the source data turned out to contain, and what the run revealed about the toolkit.
 
 All figures are aggregate. No participant-level data, participant identifiers or free-text food entries are reproduced here. Raw and processed data stay local and are git-ignored.
 
@@ -9,7 +9,7 @@ All figures are aggregate. No participant-level data, participant identifiers or
 - **The toolkit ingested and profiled a differently structured dataset through a new source configuration alone, with no new source-specific Python code.**
 - The configuration needed three corrections after the first run. Each one came from a mismatch between the published description and the files themselves, and each was surfaced by the toolkit's reports rather than found by hand.
 - The run exposed one toolkit bug, a completeness metric that was wrong whenever streams sit in separate files. It was fixed, with tests, and CGMacros results are unchanged.
-- The breakfast prediction workflow (M3/M4) does not transfer without new research decisions, mainly because the food log has no meal labels and records food items rather than meals.
+- The breakfast task and prediction experiment do not transfer without new research decisions, mainly because the food log has no meal labels and records food items rather than meals.
 
 ## 2. The dataset
 
@@ -19,7 +19,7 @@ Cite: Cho, Kim, Bent & Dunn (2026), PhysioNet, doi:10.13026/aw6y-fc44; and Bent 
 
 | | CGMacros (first dataset) | BIG IDEAs (this test) |
 |---|---|---|
-| Participants | 45 | 16 (post-menopausal women, HbA1c 5.2–6.4 %) |
+| Participants | 45 | 16 |
 | CGM | Libre Pro and Dexcom G6, interpolated by the authors to 1-minute rows | Dexcom G6 only, raw Dexcom Clarity export |
 | Wearable | Fitbit Sense, one wide file with CGM | Empatica E4, one file per signal |
 | File layout | One wide time-series file per participant | Separate files per participant and signal |
@@ -83,11 +83,11 @@ How to read this:
 
 ### Why the breakfast workflow does not transfer yet
 
-The M3 breakfast task and the M4 experiment were designed on CGMacros. Running them here needs research decisions that have not been made:
+The breakfast task and the prediction experiment were designed on CGMacros. Running them here needs research decisions that have not been made:
 
 - **No meal labels.** "Breakfast" would have to be defined, for example by clock time.
 - **Food items, not meals.** About half of all food-log start times (49 %) have more than one item. Grouping items into meals is an analytical choice.
-- **Missing predictors.** The approved M4 predictors include age and BMI, which this dataset doesn't contain.
+- **Missing predictors.** The experiment's fixed predictor set includes age and BMI, which this dataset doesn't contain.
 - **One CGM device.** The task configuration expects both Libre and Dexcom.
 
 ## 6. Toolkit issue found and fixed

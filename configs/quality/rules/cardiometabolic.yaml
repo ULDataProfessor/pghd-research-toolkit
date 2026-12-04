@@ -1,4 +1,4 @@
-# M2a consistency rules (concept-level, dataset-independent). These are CONSISTENCY checks, not clinical
+# Consistency rules (concept-level, dataset-independent). These are CONSISTENCY checks, not clinical
 # plausibility checks: a finding means the reported values contradict their definition at the declared reporting
 # resolution and need review. It is not a confirmed error and says nothing about clinical normality.
 # Dataset-specific co-measurement and resolution declarations live in configs/quality/applications/.

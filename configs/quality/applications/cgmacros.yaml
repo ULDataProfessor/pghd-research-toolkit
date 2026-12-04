@@ -1,6 +1,6 @@
-# How M2a consistency rules are applied to CGMacros v1.0.0. Declarations here are dataset-specific and rest on the
+# How consistency rules are applied to CGMacros v1.0.0. Declarations here are dataset-specific and rest on the
 # explicit assumptions below, not on verified dataset facts. No rule is run against CGMacros until it is
-# technically approved and the owner authorises a review-mode run.
+# technically approved and a review-mode run is authorised.
 dataset: cgmacros
 
 assumptions:
@@ -19,7 +19,7 @@ assumptions:
 applications:
   - rule_id: CM-CONS-NONHDL-001
     rule_version: "1.0.0"
-    run_authorization:             # owner authorisation to run this rule on this dataset; separate from rule review
+    run_authorization:             # authorisation to run this rule on this dataset; separate from rule review
       status: review_mode_authorized   # not_authorized | review_mode_authorized
       by: project owner
       "on": "2026-11-25"

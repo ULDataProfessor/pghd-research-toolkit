@@ -1,4 +1,4 @@
-"""Generic event-to-measurement alignment (M3): time windows, neighbouring events and attribute joins.
+"""Generic event-to-measurement alignment: time windows, neighbouring events and attribute joins.
 
 Everything here is read-only and dataset-neutral. Observations are never resampled, interpolated or
 imputed: a window contains exactly the source observations whose timestamps fall inside it, with their

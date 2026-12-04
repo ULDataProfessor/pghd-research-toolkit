@@ -1,4 +1,4 @@
-"""M2b descriptive profiling: metric definitions, missing data, gaps, unknown intervals. Synthetic data only."""
+"""Descriptive profiling: metric definitions, missing data, gaps, unknown intervals. Synthetic data only."""
 
 import json
 
@@ -191,7 +191,7 @@ def test_profile_m1_run_on_synthetic_demo(tmp_path):
     m1_bytes = {p.name: p.read_bytes() for p in m1.glob("*.parquet")}
     out = tmp_path / "quality"
     assert cli_main(["profile", "--m1", str(m1), "--out", str(out), "--base-dir", str(tmp_path)]) == 0
-    assert {p.name: p.read_bytes() for p in m1.glob("*.parquet")} == m1_bytes          # M1 untouched
+    assert {p.name: p.read_bytes() for p in m1.glob("*.parquet")} == m1_bytes          # ingestion outputs untouched
     for name in ("stream_profile", "daily_profile", "gaps", "dataset_summary"):
         assert (out / f"{name}.parquet").exists()
     manifest = json.loads((out / "profile_manifest.json").read_text())

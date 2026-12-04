@@ -1,4 +1,4 @@
-"""M3 generic core: windows, neighbouring events, attribute joins and the eligibility ledger. Synthetic only."""
+"""Generic alignment core: windows, neighbouring events, attribute joins and the eligibility ledger. Synthetic only."""
 
 import numpy as np
 import pandas as pd

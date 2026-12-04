@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,6 +8,8 @@ version = "0.1.0.dev0"
 description = "Toolkit for integrating, standardising and assessing patient-generated health data (PGHD) for research."
 readme = "README.md"
 requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 dependencies = [
     "pandas>=2.2,<3",
     "pyarrow>=15",
@@ -21,7 +23,7 @@ pghd-ready = "pghd_ready.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
-experiment = ["scikit-learn>=1.4"]  # M4 random forest only; naive and linear models run without it
+experiment = ["scikit-learn>=1.4"]  # prediction experiment's random forest only; naive and linear models run without it
 
 [tool.setuptools.packages.find]
 where = ["src"]

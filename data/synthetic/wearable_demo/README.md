@@ -5,7 +5,7 @@ dataset is represented. Values were written by hand to exercise the ingestion
 engine; they are not physiologically meaningful and must not be analysed.
 
 The dataset is small enough to read in a text editor. It is the reference
-example for configuration-driven ingestion (milestone M1b) and is also used by
+example for configuration-driven ingestion and is also used by
 the automated tests.
 
 ## Structure

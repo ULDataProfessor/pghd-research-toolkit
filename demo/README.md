@@ -3,7 +3,7 @@
 A five-minute tour of what the PGHD Research Toolkit does, followed by a worked example on a public dataset (CGMacros). It runs from raw files to a participant-validated prediction experiment, and every number below is an aggregate result produced by the code in this repository.
 
 - **Architecture diagrams:** [architecture.md](architecture.md)
-- **Project overview and development notes:** [the main README](../README.md)
+- **Project overview:** [the main README](../README.md) · **Commands and caveats:** [methods notes](../docs/methods.md)
 
 ## 1. The problem
 
@@ -22,11 +22,11 @@ PGHD-Ready makes each of these steps explicit, configurable, reviewable and repr
 
 | Stage | Question it answers | Toolkit component | Main outputs |
 |---|---|---|---|
-| **M1 Integration** | Can the source be read into one common, traceable representation? | `pghd-ready ingest`, [`core/ingest.py`](../src/pghd_ready/core/ingest.py) | Observations, events, participant attributes, streams; rejected records; manifest; ingestion report |
-| **M2a Consistency** | Do related values agree with a published definition? | [`core/consistency.py`](../src/pghd_ready/core/consistency.py) (Python API) | Coverage counts and per-record findings (in memory) |
-| **M2b Profiling** | How complete, regular and well covered is each data stream? | `pghd-ready profile`, [`core/profiling.py`](../src/pghd_ready/core/profiling.py) | Stream, day and gap tables; aggregate profile report |
-| **M3 Preparation** | Which events are eligible for a specific research task, and what is the outcome? | `pghd-ready prepare`, [`core/alignment.py`](../src/pghd_ready/core/alignment.py), [`core/eligibility.py`](../src/pghd_ready/core/eligibility.py) | Eligibility ledger and funnel; analysis table; task report |
-| **M4 Prediction** | How well can the outcome be predicted for patients the model has not seen? | `python -m` experiment modules | Metrics with uncertainty, model metadata, aggregate report, manifest |
+| **Integration** | Can the source be read into one common, traceable representation? | `pghd-ready ingest`, [`core/ingest.py`](../src/pghd_ready/core/ingest.py) | Observations, events, participant attributes, streams; rejected records; manifest; ingestion report |
+| **Consistency checks** | Do related values agree with a published definition? | [`core/consistency.py`](../src/pghd_ready/core/consistency.py) (Python API) | Coverage counts and per-record findings (in memory) |
+| **Data-quality profiling** | How complete, regular and well covered is each data stream? | `pghd-ready profile`, [`core/profiling.py`](../src/pghd_ready/core/profiling.py) | Stream, day and gap tables; aggregate profile report |
+| **Task preparation** | Which events are eligible for a specific research task, and what is the outcome? | `pghd-ready prepare`, [`core/alignment.py`](../src/pghd_ready/core/alignment.py), [`core/eligibility.py`](../src/pghd_ready/core/eligibility.py) | Eligibility ledger and funnel; analysis table; task report |
+| **Prediction experiment** | How well can the outcome be predicted for patients the model has not seen? | `python -m` experiment modules | Metrics with uncertainty, model metadata, aggregate report, manifest |
 
 Each stage reads the previous stage's outputs without modifying them, and writes a manifest of file hashes ([lineage diagram](architecture.md#provenance-and-lineage)).
 
@@ -50,7 +50,7 @@ The core layer never refers to a dataset, device or condition, and an automated 
   - laboratory and anthropometric measurements.
 - **Access:** the dataset is open access under CC BY-NC-SA 4.0. It is **not** redistributed here.
 
-### M1: integration and harmonisation
+### Integration and harmonisation
 
 The source configuration maps each column to a concept, a unit and, where documented, a device limit or error code.
 
@@ -60,7 +60,7 @@ The source configuration maps each column to a concept, a unit and, where docume
 | | **4,903 events:** 1,706 meals (436 breakfasts, 435 lunches, 492 dinners, 342 snacks, 1 without a meal type) and 3,197 meal-photo events |
 | | **855 participant attributes** across 17 concepts, each stored in the unit it was measured in |
 
-What M1 preserves and records, rather than silently "cleaning":
+What ingestion preserves and records, rather than silently "cleaning":
 - **Raw values and source rows.** Every standardised record keeps its raw value, source file and source row.
 - **Flags, not deletions.** For example:
   - 13,542 glucose readings at a documented reporting limit (Libre 13,027, Dexcom 515);
@@ -70,7 +70,7 @@ What M1 preserves and records, rather than silently "cleaning":
 - **Sampling origin.** Each observation is recorded as native, interpolated or unknown. All CGMacros readings are recorded as `unknown`, because the authors document interpolation but the rows do not say which values are original.
 - **Provenance.** A manifest holds the SHA-256 hash of every input and output file, plus an analyst-readable ingestion report.
 
-### M2a: definition-based consistency (non-HDL cholesterol)
+### Definition-based consistency (non-HDL cholesterol)
 
 Non-HDL cholesterol is defined as total cholesterol minus HDL cholesterol (NCEP ATP III, 2002). The toolkit checks the reported non-HDL value against that definition, allowing for the reporting resolution of each value. Before any check runs, it requires:
 1. a fully verified reference;
@@ -83,7 +83,7 @@ Non-HDL cholesterol is defined as total cholesterol minus HDL cholesterol (NCEP 
 
 This is computational conformance (the stored values follow the definition), not a clinical validation of the measurements.
 
-### M2b: descriptive quality profiling
+### Descriptive quality profiling
 
 Profiling describes what was ingested. It sets no thresholds and changes no data. Medians are taken across participants.
 
@@ -98,7 +98,7 @@ How to read this table:
 - **Gaps are assessed only against a documented interval.** Intervals are never guessed from the data, so the Fitbit stream is reported as "not assessed".
 - **Slot coverage uses the device interval, not one-minute rows.** It counts how many of the device's 15- or 5-minute slots contain a reading, so the authors' interpolation to one-minute rows cannot inflate it.
 
-### M3: from events to an analysis-ready dataset
+### From events to an analysis-ready dataset
 
 The research task is the glucose response to breakfast, measured as the **signed incremental area under the curve (iAUC)** over the 120 minutes after the meal. This is the area between the glucose curve and the pre-meal baseline (the mean over the previous 15 minutes); area below the baseline counts as negative. Each device is handled separately.
 
@@ -119,7 +119,7 @@ The research task is the glucose response to breakfast, measured as the **signed
 
 Every candidate breakfast appears in an eligibility ledger with the first rule that excluded it, so the funnel above can be reproduced exactly. The calculability rules are operational choices based on the documented device intervals; they are not clinically validated thresholds.
 
-### M4: participant-aware prediction
+### Participant-aware prediction
 
 **Question.** Can meal composition, pre-meal baseline glucose and participant characteristics (HbA1c, BMI, age) predict the breakfast iAUC for a person the model has never seen?
 
@@ -182,7 +182,7 @@ None of these differences is distinguishable from zero, so none of the refinemen
 **Install** (Python 3.11 or later):
 
 ```bash
-git clone <this repository> && cd pghd-research-toolkit
+git clone https://github.com/lkaleis/pghd-research-toolkit.git && cd pghd-research-toolkit
 python -m venv .venv && .venv/bin/pip install -r requirements.txt -e ".[dev,experiment]"
 env -u PYTHONPATH .venv/bin/python -m pytest          # synthetic tests always run; CGMacros tests skip without the data
 ```
@@ -205,19 +205,19 @@ The `experiment` extra (scikit-learn) is needed only for the random forest.
 **Run the stages:**
 
 ```bash
-# M1  integration
+# integration
 .venv/bin/pghd-ready ingest --source configs/sources/cgmacros.yaml \
   --concepts configs/concepts/shared.yaml configs/conditions/cardiometabolic.yaml \
   --data-root data/raw/cgmacros --out data/processed/cgmacros
 
-# M2b profiling
+# data-quality profiling
 .venv/bin/pghd-ready profile --m1 data/processed/cgmacros --out data/processed/cgmacros/quality
 
-# M3  breakfast analysis table
+# breakfast analysis table
 .venv/bin/pghd-ready prepare --task configs/tasks/postprandial_breakfast.yaml \
   --m1 data/processed/cgmacros --out data/processed/cgmacros/tasks/postprandial_breakfast
 
-# M4  original experiment, then the refinement
+# prediction: original experiment, then the refinement
 .venv/bin/python -m pghd_ready.conditions.cardiometabolic.experiments.breakfast_iauc \
   --config configs/experiments/breakfast_iauc.yaml \
   --task-dir data/processed/cgmacros/tasks/postprandial_breakfast \
@@ -229,7 +229,7 @@ The `experiment` extra (scikit-learn) is needed only for the random forest.
   --out data/processed/cgmacros/experiments/breakfast_iauc_refinement
 ```
 
-M2a has no command-line entry point yet. It runs in memory through the Python API, and `evaluate` refuses to run unless every approval gate passes:
+The consistency check has no command-line entry point yet. It runs in memory through the Python API, and `evaluate` refuses to run unless every approval gate passes:
 
 ```python
 import pandas as pd
@@ -246,5 +246,5 @@ print(result.coverage[["n_candidates", "n_evaluated", "n_consistent", "n_discrep
 
 **What to expect.**
 - **Aggregate outputs:** `ingestion_report.md`, `profile_report.md`, `task_report.md`, `experiment_report.md` and `refinement_report.md`, each with a manifest of input and output hashes and the code commit.
-- **Determinism:** reruns of M1 and of both M4 experiments were checked to produce byte-identical data outputs.
+- **Determinism:** reruns of ingestion and of both prediction experiments were checked to produce byte-identical data outputs.
 - **Keep participant-level outputs local.** The standardised tables, ledgers, windows, analysis tables, fold assignments and predictions contain participant-level data. They are written under the git-ignored `data/processed/` and must not be shared or committed.

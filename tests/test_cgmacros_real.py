@@ -1,4 +1,4 @@
-"""CGMacros base ingestion (M1c-1): reconciliation against an independent reference profiler.
+"""CGMacros base ingestion: reconciliation against an independent reference profiler.
 
 Runs only where the CGMacros data are present locally (skipped otherwise). Assertions compare
 aggregates; failure messages report counts of mismatches, never participant-level values.
@@ -75,7 +75,7 @@ def test_stream_counts_and_raw_sums_match_reference(run, reference):
     bad_sum = sum(int(not _close(sums.loc[k], r["sum"])) for k, r in reference["streams"].items())
     assert bad_n == 0, f"{bad_n} participant-stream pair(s) with differing counts"
     assert bad_sum == 0, f"{bad_sum} participant-stream pair(s) with differing raw sums"
-    assert (st["n_rows_source"] == st["n_rows_output"]).all()  # no transforms in M1c-1
+    assert (st["n_rows_source"] == st["n_rows_output"]).all()  # no row transforms in base ingestion
 
 
 def test_values_equal_raw_except_documented_scale(run):
@@ -218,7 +218,7 @@ def test_documented_error_codes_in_bio(run, reference):
         assert sub.loc[hit, "value_num"].isna().all()
         assert all("documented_error_code" in f for f in sub.loc[hit, "quality_flags"])
         assert sub.loc[~hit, "value_num"].notna().all()
-    # Cho/HDL ratio: no ingestion rule (cross-field consistency is M2 work); the value is kept and unflagged
+    # Cho/HDL ratio: no ingestion rule (cross-field consistency belongs to data-quality checks); the value is kept and unflagged
     ratio = att[att["concept"] == "cholesterol_hdl_ratio"]
     hit = pd.to_numeric(ratio["raw_value"]) == 400.0
     assert hit.sum() == 1 and (ratio.loc[hit, "value_num"] == 400.0).all()

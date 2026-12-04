@@ -1,4 +1,4 @@
-"""Definition-based consistency checks (M2a, first slice).
+"""Definition-based consistency checks.
 
 A *consistency* check asks whether reported values can all be true as reported,
 given a definition linking them (for example a reported difference C = A - B)
@@ -6,7 +6,7 @@ and the resolution at which each value was reported. It is **not** a clinical
 plausibility check: a finding means "these reported values contradict each other
 and need review", never "this value is wrong" or "this value is abnormal".
 
-Design (see the private M2 design specification):
+Design:
 
 * Generic **rules** (concept-level, no data) are kept separate from per-dataset
   **applications**, which declare the co-measurement requirement and the
@@ -65,7 +65,7 @@ KAHN = {"category": "conformance", "subcategory": "computational", "context": "v
 NOT_EVALUATED_REASONS = (
     "target_ambiguous",          # the target concept occurs more than once in the same record
     "unit_mismatch",             # target stored in a unit other than the rule's unit
-    "value_null",                # target or operand value is empty (e.g. emptied by an M1 documented issue)
+    "value_null",                # target or operand value is empty (e.g. emptied at ingestion by a documented issue)
     "operand_missing",           # an operand concept is absent from the same record
     "operand_ambiguous",         # an operand concept occurs more than once in the same record
     "operand_unit_mismatch",     # an operand stored in a unit other than the rule's unit
@@ -102,7 +102,7 @@ class ClinicalStatus(str, Enum):
 
 
 class RunAuthorization(str, Enum):
-    """Owner authorisation to run a rule on a specific dataset (separate from rule review)."""
+    """Authorisation to run a rule on a specific dataset (separate from rule review)."""
     NOT_AUTHORIZED = "not_authorized"
     REVIEW_MODE = "review_mode_authorized"
 

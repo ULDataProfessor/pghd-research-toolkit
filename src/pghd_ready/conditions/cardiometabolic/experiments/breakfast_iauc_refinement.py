@@ -1,13 +1,13 @@
-"""Breakfast iAUC model refinement (M4): collinearity, fasting glucose and ridge regularisation.
+"""Breakfast iAUC model refinement: collinearity, fasting glucose and ridge regularisation.
 
-Owner approval 2026-11-25. A separate experiment beside the M4 reference (:mod:`.breakfast_iauc`), whose module,
-config and outputs are only read:
+A separate experiment beside the reference experiment (:mod:`.breakfast_iauc`), whose module, config and
+outputs are only read:
 
-* **Rows:** exactly the M4 primary rows (all calculable breakfasts per device). The run asserts that its
-  reference model A and the naive model reproduce the M4 out-of-fold predictions.
-* **Models** (per device, leave-one-participant-out): A = OLS with the nine approved predictors (M4 reference);
+* **Rows:** exactly the reference experiment's primary rows (all calculable breakfasts per device). The run asserts that its
+  reference model A and the naive model reproduce the reference out-of-fold predictions.
+* **Models** (per device, leave-one-participant-out): A = OLS with the nine predictors of the reference experiment;
   B = A without total energy; C = B plus study-start fasting glucose; D1/D2 = ridge on B/C.
-* **Fasting glucose** (``fasting_glucose_lab``, mg/dL) is joined from the M1 participant attributes. It is one
+* **Fasting glucose** (``fasting_glucose_lab``, mg/dL) is joined from the ingested participant attributes. It is one
   laboratory value per participant documented as fasting and taken at study start, distinct from the
   per-breakfast baseline glucose; its collection date and relation to individual breakfasts cannot be verified.
 * **Ridge:** predictors standardised with training-fold statistics only; intercept unpenalised; alpha chosen from a
@@ -15,7 +15,7 @@ config and outputs are only read:
   every inner training fold), criterion participant-macro MAE, ties to the larger alpha. The held-out
   participant is never used for scaling or selection.
 * **Comparisons:** paired improvement = MAE(reference) − MAE(candidate) (positive = candidate lower error), with
-  the same whole-participant bootstrap resamples for every model (and the same seeds as M4).
+  the same whole-participant bootstrap resamples for every model (and the same seeds as the reference experiment).
 
 Run: ``python -m pghd_ready.conditions.cardiometabolic.experiments.breakfast_iauc_refinement --config ...
 --task-dir ... --m1 ... --reference-dir ... --out ...``. Participant-level outputs must stay local.
@@ -212,7 +212,7 @@ def run_experiment(cfg: dict, rows_by_device: dict[str, pd.DataFrame]) -> Refine
         df = rows_by_device[d]
         oof, coefs = lopo(df, cfg)
         agg = m4._participant_errors(oof, models_all)
-        W = m4.bootstrap_weights(len(agg), int(boot_cfg["resamples"]), [int(boot_cfg["seed"]), d_idx])  # = M4 seeds
+        W = m4.bootstrap_weights(len(agg), int(boot_cfg["resamples"]), [int(boot_cfg["seed"]), d_idx])  # = reference seeds
         bs = m4.bootstrap_statistics(agg, models_all, W)
         res: dict[str, Any] = {"n_breakfasts": len(df), "n_participants": int(df[GROUP].nunique()), "models": {},
                                "comparisons": []}
@@ -263,7 +263,7 @@ def run_experiment(cfg: dict, rows_by_device: dict[str, pd.DataFrame]) -> Refine
 
 
 def check_reference(res: RefinementResult, reference_oof: pd.DataFrame, devices: list[str]) -> dict[str, float]:
-    """Model A and naive must reproduce the M4 primary out-of-fold predictions (same rows, folds and fits)."""
+    """Model A and naive must reproduce the reference experiment's primary out-of-fold predictions (same rows, folds and fits)."""
     out = {}
     for d in devices:
         ref = reference_oof[(reference_oof["analysis"] == "primary") & (reference_oof["device"] == d)]
@@ -453,7 +453,7 @@ def run(config_path: str | Path, task_dir: str | Path, m1_dir: str | Path, refer
         raise ValueError("the M4 reference was run on a different M1 run")
 
     table = pd.read_parquet(paths["analysis_table"])
-    rows = m4.select_rows(table, cfg["devices"], "all_calculable")          # = M4 primary rows
+    rows = m4.select_rows(table, cfg["devices"], "all_calculable")          # = reference primary rows
     attrs = pd.read_parquet(paths["attributes"])
     rows = {d: add_attributes(df, attrs, cfg) for d, df in rows.items()}
     res = run_experiment(cfg, rows)
@@ -498,11 +498,11 @@ def run(config_path: str | Path, task_dir: str | Path, m1_dir: str | Path, refer
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m pghd_ready.conditions.cardiometabolic.experiments.breakfast_iauc_refinement",
-                                 description="M4 refinement: collinearity, fasting glucose and ridge (internal LOPO validation).")
+                                 description="Breakfast iAUC model refinement: collinearity, fasting glucose and ridge (internal LOPO validation).")
     ap.add_argument("--config", required=True, type=Path)
-    ap.add_argument("--task-dir", required=True, type=Path, help="M3 task output directory")
-    ap.add_argument("--m1", required=True, type=Path, help="M1 output directory (participant attributes)")
-    ap.add_argument("--reference-dir", required=True, type=Path, help="M4 reference experiment outputs (read only)")
+    ap.add_argument("--task-dir", required=True, type=Path, help="Task output directory (pghd-ready prepare)")
+    ap.add_argument("--m1", required=True, type=Path, help="Ingestion output directory (participant attributes)")
+    ap.add_argument("--reference-dir", required=True, type=Path, help="Reference experiment outputs (read only)")
     ap.add_argument("--out", required=True, type=Path, help="output directory (git-ignored, not the reference)")
     ap.add_argument("--base-dir", type=Path, default=Path.cwd())
     args = ap.parse_args(argv)

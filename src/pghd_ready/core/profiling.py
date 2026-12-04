@@ -1,4 +1,4 @@
-"""Descriptive data-quality profiling of M1 time-series observations (M2b, first milestone).
+"""Descriptive data-quality profiling of ingested time-series observations.
 
 Profiles are **descriptive only**: they count and summarise what is in ``observations.parquet``. They
 never modify, interpolate, resample or impute observations, produce no findings, and set no thresholds.
@@ -6,12 +6,12 @@ never modify, interpolate, resample or impute observations, produce no findings,
 Metric definitions (all computed per participant x stream unless stated otherwise)
 ---------------------------------------------------------------------------------
 * ``n_observations``: rows in ``observations`` for the participant and stream.
-* ``n_value_missing``: rows whose standardised ``value`` is empty (e.g. nulled by an M1 documented issue).
+* ``n_value_missing``: rows whose standardised ``value`` is empty (e.g. nulled at ingestion by a documented issue).
 * ``n_timestamp_missing``: rows without a timestamp; they are excluded from all temporal metrics.
 * ``n_distinct_timestamps`` / ``n_duplicate_timestamp_rows``: distinct timestamps, and rows beyond the first
   at an already-seen timestamp. Interval and gap metrics use distinct timestamps.
 * ``source_rows`` / ``value_present_fraction``: rows in the source file(s) that this stream's observations
-  came from for the participant (M1 file stats), and the fraction of them that produced an observation for
+  came from for the participant (ingestion file stats), and the fraction of them that produced an observation for
   this stream. Meaningful for wide files in which
   each row is one time point; it describes the file, not the device.
 * ``first_timestamp`` / ``last_timestamp`` / ``observed_span_hours``: earliest and latest observed timestamp
@@ -23,7 +23,7 @@ Metric definitions (all computed per participant x stream unless stated otherwis
   95th percentile, max, the most frequent (modal) interval and its share. Observed only; a regular
   pattern is never taken as evidence of sampling origin.
 * ``expected_interval_s`` / ``expected_interval_basis``: the expected sampling interval, only if it is
-  documented in the source configuration (``documented``, M1 ``declared_native_interval_s``) or supplied
+  documented in the source configuration (``documented``, ``declared_native_interval_s`` from ingestion) or supplied
   explicitly by the analyst (``configured``). Otherwise ``none`` and no gap or slot metric is computed.
   Intervals are never inferred from the data.
 * Gaps (only with an expected interval E and the gap factor F, default 1.5): a gap is an interval between
@@ -70,7 +70,7 @@ class Profile:
 
 # ------------------------------------------------------------------ expected intervals
 def expected_intervals(streams: pd.DataFrame, configured: Mapping[str, float] | None = None) -> pd.DataFrame:
-    """Expected interval per stream: documented (M1 declaration) or configured by the analyst; never inferred.
+    """Expected interval per stream: documented (source configuration) or configured by the analyst; never inferred.
 
     A configured interval that contradicts a documented one is an error, not an override.
     """
@@ -113,7 +113,7 @@ def profile_observations(observations: pd.DataFrame, streams: pd.DataFrame,
                          file_stats: pd.DataFrame | None = None, log: list[dict] | None = None,
                          configured_intervals: Mapping[str, float] | None = None,
                          gap_factor: float = DEFAULT_GAP_FACTOR) -> Profile:
-    """Profile M1 observations (read-only). See the module docstring for every metric's definition."""
+    """Profile ingested observations (read-only). See the module docstring for every metric's definition."""
     if not (math.isfinite(gap_factor) and gap_factor >= 1):
         raise ValueError("gap_factor must be a finite number >= 1.")
     exp = expected_intervals(streams, configured_intervals)
@@ -266,7 +266,7 @@ def summarise(prof: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-# ------------------------------------------------------------------ run on M1 outputs
+# ------------------------------------------------------------------ run on ingestion outputs
 def read_transform_log(path: str | Path) -> list[dict]:
     with open(path, encoding="utf-8") as fh:
         return [json.loads(line) for line in fh if line.strip()]
@@ -340,7 +340,7 @@ def render_report(profile: Profile, provenance: Mapping[str, Any]) -> str:
 def profile_m1_run(m1_dir: str | Path, out_dir: str | Path, base_dir: str | Path,
                    configured_intervals: Mapping[str, float] | None = None,
                    gap_factor: float = DEFAULT_GAP_FACTOR) -> Profile:
-    """Profile a finished M1 run and write tables, a manifest and an aggregate report to ``out_dir``."""
+    """Profile a finished ingestion run and write tables, a manifest and an aggregate report to ``out_dir``."""
     m1, out = Path(m1_dir), Path(out_dir)
     prov = m1 / "_provenance"
     inputs = [m1 / "observations.parquet", m1 / "streams.parquet", prov / "file_stats.csv",

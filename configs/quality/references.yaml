@@ -1,4 +1,4 @@
-# References cited by M2a quality rules. A rule may be technically approved only when its reference is fully
+# References cited by consistency rules. A rule may be technically approved only when its reference is fully
 # verified: bibliographic details AND the cited content/location checked against the primary source, with
 # verified_by and verified_on recorded.
 references:
@@ -11,7 +11,7 @@ references:
     identifier: "https://www.nhlbi.nih.gov/files/docs/resources/heart/atp-3-cholesterol-full-report.pdf"
     related_identifier: "doi:10.1161/circ.106.25.3143"   # journal version (Circulation 2002;106(25):3143), Crossref-checked
     version_or_date: "2002-09"
-    bibliographic_verified: true    # owner checked the official NHLBI PDF, 2026-11-24
-    content_verified: true          # owner: the report states non-HDL cholesterol is calculated as total cholesterol minus HDL cholesterol
+    bibliographic_verified: true    # checked against the official NHLBI PDF, 2026-11-24
+    content_verified: true          # the report states non-HDL cholesterol is calculated as total cholesterol minus HDL cholesterol
     verified_by: project owner
     verified_on: "2026-11-24"

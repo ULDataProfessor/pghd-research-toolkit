@@ -1,19 +1,19 @@
-# M4 model refinement: predictor collinearity, fasting glucose and ridge (owner approval 2026-11-25).
-# Separate from the M4 reference experiment (configs/experiments/breakfast_iauc.yaml), whose outputs are read only.
+# Model refinement: predictor collinearity, fasting glucose and ridge.
+# Separate from the reference experiment (configs/experiments/breakfast_iauc.yaml), whose outputs are read only.
 # Internal participant-level validation within CGMacros only; not external validation, not a clinical model.
 experiment: breakfast_iauc_refinement
 version: "0.1.0"
 module: pghd_ready.conditions.cardiometabolic.experiments.breakfast_iauc_refinement
 dataset: cgmacros
 input_task: postprandial_breakfast
-reference:                               # M4 reference experiment: config and outputs, read only
+reference:                               # reference experiment: config and outputs, read only
   config: configs/experiments/breakfast_iauc.yaml
-  analysis: primary                      # same rows: all calculable breakfasts (decision 4)
+  analysis: primary                      # same rows: all calculable breakfasts
 
-target: iauc_signed_mgdl_min             # signed iAUC from M3, unchanged; negatives kept
-devices: [libre_pro, dexcom_g6]          # analysed independently, never pooled; same order as M4 (paired seeds)
+target: iauc_signed_mgdl_min             # signed iAUC from the task, unchanged; negatives kept
+devices: [libre_pro, dexcom_g6]          # analysed independently, never pooled; same order as the reference (paired seeds)
 
-# The only predictor added in this experiment (decision 1). A single study-start laboratory value per participant,
+# The only predictor added in this experiment. A single study-start laboratory value per participant,
 # documented as fasting; not the per-breakfast baseline glucose. Exact unit required, no conversion.
 added_attributes:
   fasting_glucose_lab: mg/dL
@@ -23,7 +23,7 @@ validation:
   group: participant_id
 
 models:
-  A_ols_full:                            # the M4 reference linear model (must reproduce M4 exactly)
+  A_ols_full:                            # the reference linear model (must reproduce the reference experiment exactly)
     type: ols
     predictors: [energy_kcal, carbohydrate_g, protein_g, fat_g, fiber_g, baseline_glucose_mgdl, hba1c, body_mass_index, age]
   B_ols_reduced:                         # A without total energy
@@ -39,7 +39,7 @@ models:
     type: ridge
     predictors: [carbohydrate_g, protein_g, fat_g, fiber_g, baseline_glucose_mgdl, hba1c, body_mass_index, age, fasting_glucose_lab]
 
-ridge:                                   # decision 2
+ridge:
   # minimise mean((y - mean(y) - Z b)^2) + alpha * ||b||^2, Z = predictors standardised with the training-fold
   # mean and SD (population SD); intercept = training-fold mean of y, unpenalised.
   alphas: [0.001, 0.00316227766, 0.01, 0.0316227766, 0.1, 0.316227766, 1.0, 3.16227766, 10.0, 31.6227766, 100.0]
@@ -47,7 +47,7 @@ ridge:                                   # decision 2
   criterion: participant_macro_mae
   ties: larger_alpha
 
-# Paired improvement = MAE(reference) - MAE(candidate); positive = candidate has lower error (decision 3).
+# Paired improvement = MAE(reference) - MAE(candidate); positive = candidate has lower error.
 comparisons:
   - {candidate: B_ols_reduced, reference: A_ols_full}
   - {candidate: C_ols_reduced_fasting, reference: A_ols_full}
@@ -60,7 +60,7 @@ comparisons:
 metrics:
   primary: participant_macro_mae
 
-bootstrap:                               # must equal the M4 reference settings (same participant resamples)
+bootstrap:                               # must equal the reference experiment's settings (same participant resamples)
   resamples: 2000
   level: 0.95
   seed: 20261125

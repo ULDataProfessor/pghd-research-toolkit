@@ -1,4 +1,4 @@
-"""M4 breakfast iAUC experiment: leakage guards, LOPO, metrics, bootstrap, outputs. Synthetic data only."""
+"""Breakfast iAUC experiment: leakage guards, LOPO, metrics, bootstrap, outputs. Synthetic data only."""
 
 import copy
 import json

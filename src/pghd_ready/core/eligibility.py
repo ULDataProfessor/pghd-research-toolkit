@@ -1,4 +1,4 @@
-"""Generic eligibility ledger (M3): ordered, named criteria with exclusion tracking.
+"""Generic eligibility ledger: ordered, named criteria with exclusion tracking.
 
 Eligibility here is an analytical bookkeeping step ("which candidates meet this task's stated criteria"),
 not a clinical or fitness judgement. Criteria are evaluated in order; every candidate is accounted for:

@@ -1,1 +1,1 @@
-"""Cardiometabolic predictive research demonstrations (M4). Small, single-purpose experiments; not a framework."""
+"""Cardiometabolic predictive research demonstrations. Small, single-purpose experiments; not a framework."""
