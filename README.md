@@ -21,40 +21,9 @@ PGHD-Ready explores how to make these processes explicit, reviewable and reprodu
 
 ## How it fits together
 
-```mermaid
-flowchart TB
-    classDef built fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
-    classDef plan fill:#ffffff,stroke:#64748b,color:#475569,stroke-dasharray:5 4
+![PGHD-Ready components. Data sources, one configuration file each: CGMacros (built), BIG IDEAs Lab (tested), your dataset (planned). Shared core: integrate, check, profile, prepare, predict, with provenance. Condition modules: cardiometabolic (built), behavioural health (planned), medication adherence (planned).](assets/components.svg)
 
-    subgraph SRC["Data source: one configuration file per dataset"]
-        direction LR
-        s1["CGMacros<br/>Built: diabetes glucose study"]:::built
-        s2["BIG IDEAs Lab<br/>Tested: no new code needed"]:::built
-        s3["Your dataset<br/>Planned: add a config file"]:::plan
-    end
-
-    subgraph CORE["Shared core: never names a device or a disease"]
-        direction LR
-        a["Integrate<br/>read sources into one format"]:::built
-        b["Check<br/>do values agree with definitions?"]:::built
-        c["Profile<br/>coverage, gaps, regularity"]:::built
-        d["Prepare<br/>align events to time windows"]:::built
-        e["Predict<br/>test fitness for a task"]:::built
-        a --> b --> c --> d --> e
-    end
-
-    subgraph COND["Condition module: the clinical meaning"]
-        direction LR
-        m1["Cardiometabolic<br/>Built: glucose, lipids, meals"]:::built
-        m2["Behavioural health<br/>Planned: mood, sleep, symptoms"]:::plan
-        m3["Medication adherence<br/>Planned: applies across conditions"]:::plan
-    end
-
-    SRC --> CORE
-    COND --> CORE
-```
-
-Solid outline = built; dashed outline = planned. Every file-writing step records provenance so results can be re-checked. See the [architecture page](demo/architecture.md) for the detailed view.
+See the [architecture page](demo/architecture.md) for the detailed view.
 
 ## Who it is for
 

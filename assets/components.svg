@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1696 640" width="1696" height="640" role="img" aria-label="PGHD-Ready components. Data sources, one configuration file each: CGMacros (built), BIG IDEAs Lab (tested), your dataset (planned). Shared core: integrate, check, profile, prepare, predict, with provenance. Condition modules: cardiometabolic (built), behavioural health (planned), medication adherence (planned)." font-family="'Public Sans','Segoe UI',Helvetica,Arial,sans-serif">
+<rect width="1696" height="640" rx="20" fill="#F6F3EC"/>
+<rect x="32" y="32" width="300" height="130" rx="16" fill="#F2B544" />
+<text x="52" y="80" font-size="27" fill="#12263A" font-weight="600">Data source</text>
+<text x="52" y="116" font-size="22" fill="#12263A" font-weight="400">Configurable: one</text>
+<text x="52" y="146" font-size="22" fill="#12263A" font-weight="400">file per dataset</text>
+<rect x="364.0" y="32" width="420.0" height="130" rx="14" fill="#FFFDF8" stroke="#0F6B6B" stroke-width="3"/>
+<text x="388.0" y="80" font-size="29" fill="#12263A" font-weight="600">CGMacros</text>
+<text x="388.0" y="114" font-size="21" fill="#4A5A68" font-weight="400">Built · diabetes glucose study</text>
+<rect x="804.0" y="32" width="420.0" height="130" rx="14" fill="#FFFDF8" stroke="#0F6B6B" stroke-width="3"/>
+<text x="828.0" y="80" font-size="29" fill="#12263A" font-weight="600">BIG IDEAs Lab</text>
+<text x="828.0" y="114" font-size="21" fill="#4A5A68" font-weight="400">Tested · no new code needed</text>
+<rect x="1244.0" y="32" width="420.0" height="130" rx="14" fill="#F6F3EC" stroke="#8E9AA5" stroke-width="3" stroke-dasharray="10 7"/>
+<text x="1268.0" y="80" font-size="29" fill="#12263A" font-weight="600">Your dataset</text>
+<text x="1268.0" y="114" font-size="21" fill="#4A5A68" font-weight="400">Planned · add a config file</text>
+<rect x="32" y="186" width="300" height="230" rx="16" fill="#12263A" />
+<text x="52" y="234" font-size="27" fill="#F6F3EC" font-weight="600">Shared core</text>
+<text x="52" y="270" font-size="22" fill="#F6F3EC" font-weight="400">Reusable: never</text>
+<text x="52" y="300" font-size="22" fill="#F6F3EC" font-weight="400">names a device</text>
+<text x="52" y="330" font-size="22" fill="#F6F3EC" font-weight="400">or a disease</text>
+<rect x="364.0" y="186" width="221.6" height="150" rx="14" fill="#12263A" />
+<text x="382.0" y="232" font-size="28" fill="#F6F3EC" font-weight="600">Integrate</text>
+<text x="382.0" y="272" font-size="20" fill="#B9C7D3" font-weight="400">read any source</text>
+<text x="382.0" y="300" font-size="20" fill="#B9C7D3" font-weight="400">into one format</text>
+<path d="M593.6 255h18v-9l16 15-16 15v-9h-18z" fill="#0F6B6B"/>
+<rect x="633.6" y="186" width="221.6" height="150" rx="14" fill="#12263A" />
+<text x="651.6" y="232" font-size="28" fill="#F6F3EC" font-weight="600">Check</text>
+<text x="651.6" y="272" font-size="20" fill="#B9C7D3" font-weight="400">do values agree</text>
+<text x="651.6" y="300" font-size="20" fill="#B9C7D3" font-weight="400">with definitions?</text>
+<path d="M863.2 255h18v-9l16 15-16 15v-9h-18z" fill="#0F6B6B"/>
+<rect x="903.2" y="186" width="221.6" height="150" rx="14" fill="#12263A" />
+<text x="921.2" y="232" font-size="28" fill="#F6F3EC" font-weight="600">Profile</text>
+<text x="921.2" y="272" font-size="20" fill="#B9C7D3" font-weight="400">coverage, gaps,</text>
+<text x="921.2" y="300" font-size="20" fill="#B9C7D3" font-weight="400">regularity</text>
+<path d="M1132.8 255h18v-9l16 15-16 15v-9h-18z" fill="#0F6B6B"/>
+<rect x="1172.8000000000002" y="186" width="221.6" height="150" rx="14" fill="#12263A" />
+<text x="1190.8000000000002" y="232" font-size="28" fill="#F6F3EC" font-weight="600">Prepare</text>
+<text x="1190.8000000000002" y="272" font-size="20" fill="#B9C7D3" font-weight="400">align events to</text>
+<text x="1190.8000000000002" y="300" font-size="20" fill="#B9C7D3" font-weight="400">time windows</text>
+<path d="M1402.4 255h18v-9l16 15-16 15v-9h-18z" fill="#0F6B6B"/>
+<rect x="1442.4" y="186" width="221.6" height="150" rx="14" fill="#12263A" />
+<text x="1460.4" y="232" font-size="28" fill="#F6F3EC" font-weight="600">Predict</text>
+<text x="1460.4" y="272" font-size="20" fill="#B9C7D3" font-weight="400">test fitness</text>
+<text x="1460.4" y="300" font-size="20" fill="#B9C7D3" font-weight="400">for a task</text>
+<rect x="364" y="352" width="1300" height="64" rx="14" fill="#0F6B6B" />
+<text x="388" y="393" font-size="26" fill="#F6F3EC" font-weight="400">Provenance: a receipt for every file written, so results can be re-checked</text>
+<rect x="32" y="440" width="300" height="130" rx="16" fill="#0F6B6B" />
+<text x="52" y="488" font-size="27" fill="#F6F3EC" font-weight="600">Condition module</text>
+<text x="52" y="524" font-size="22" fill="#F6F3EC" font-weight="400">Modular: the</text>
+<text x="52" y="554" font-size="22" fill="#F6F3EC" font-weight="400">clinical meaning</text>
+<rect x="364.0" y="440" width="420.0" height="130" rx="14" fill="#FFFDF8" stroke="#0F6B6B" stroke-width="3"/>
+<text x="388.0" y="488" font-size="29" fill="#12263A" font-weight="600">Cardiometabolic</text>
+<text x="388.0" y="522" font-size="21" fill="#4A5A68" font-weight="400">Built · glucose, lipids, meals</text>
+<rect x="804.0" y="440" width="420.0" height="130" rx="14" fill="#F6F3EC" stroke="#8E9AA5" stroke-width="3" stroke-dasharray="10 7"/>
+<text x="828.0" y="488" font-size="29" fill="#12263A" font-weight="600">Behavioural health</text>
+<text x="828.0" y="522" font-size="21" fill="#4A5A68" font-weight="400">Planned · mood, sleep, symptoms</text>
+<rect x="1244.0" y="440" width="420.0" height="130" rx="14" fill="#F6F3EC" stroke="#8E9AA5" stroke-width="3" stroke-dasharray="10 7"/>
+<text x="1268.0" y="488" font-size="29" fill="#12263A" font-weight="600">Medication adherence</text>
+<text x="1268.0" y="522" font-size="21" fill="#4A5A68" font-weight="400">Planned component ·</text>
+<text x="1268.0" y="550" font-size="21" fill="#4A5A68" font-weight="400">applies across conditions</text>
+<text x="32" y="610" font-size="22" fill="#4A5A68" font-weight="400">Solid outline = built. Dashed outline = planned.</text>
+</svg>
