@@ -84,7 +84,7 @@ git clone https://github.com/lkaleis/pghd-research-toolkit.git
 cd pghd-research-toolkit
 
 python -m venv .venv
-.venv/bin/pip install -r requirements.txt -e ".[dev]"
+.venv/bin/pip install -r requirements.txt -e ".[dev,experiment]"
 
 env -u PYTHONPATH .venv/bin/python -m pytest
 ```
