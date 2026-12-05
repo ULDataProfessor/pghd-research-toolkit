@@ -401,6 +401,52 @@ def test_several_timestamp_formats_are_tried_in_order(tmp_path):
     assert "format" not in parsed.params
 
 
+@pytest.mark.parametrize("formats", [
+    ["%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M:%S %Z"],
+    ["%Y-%m-%d %H:%M:%S %Z", "%Y-%m-%d %H:%M:%S"],
+])
+def test_timestamp_fallback_preserves_named_timezone(tmp_path, formats):
+    root = tmp_path / "raw"
+    root.mkdir()
+    (root / "export.csv").write_text(
+        "recorded_at,user,type,value\n"
+        "2021-03-28 01:30:00 UTC,u1,glucose,5.5\n"
+        "not-a-time,u1,glucose,6.1\n", encoding="utf-8")
+    ts = {"column": "recorded_at", "formats": formats}
+    res = ingest_source(SourceConfig.from_mapping(syn.long_config(ts)), root, syn.concepts())
+    assert res.observations.timestamp.tolist() == [pd.Timestamp("2021-03-28 01:30:00", tz="UTC")]
+    assert res.rejected_records.reason.tolist() == ["unparseable_timestamp"]
+
+
+def test_timestamp_formats_combine_named_timezones(tmp_path):
+    root = tmp_path / "raw"
+    root.mkdir()
+    (root / "export.csv").write_text(
+        "recorded_at,user,type,value\n"
+        "2021-03-28 01:30:00 UTC,u1,glucose,5.5\n"
+        "3/28/21 3:45 GMT,u1,glucose,6.0\n", encoding="utf-8")
+    ts = {"column": "recorded_at", "formats": ["%Y-%m-%d %H:%M:%S %Z", "%m/%d/%y %H:%M %Z"]}
+    res = ingest_source(SourceConfig.from_mapping(syn.long_config(ts)), root, syn.concepts())
+    assert res.observations.timestamp.tolist() == [
+        pd.Timestamp("2021-03-28 01:30:00", tz="UTC"), pd.Timestamp("2021-03-28 03:45:00", tz="UTC")]
+
+
+@pytest.mark.parametrize("formats", [
+    ["%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M:%S %Z"],
+    ["%Y-%m-%d %H:%M:%S %Z", "%Y-%m-%d %H:%M:%S"],
+])
+def test_timestamp_formats_reject_mixed_named_zone_and_naive(tmp_path, formats):
+    root = tmp_path / "raw"
+    root.mkdir()
+    (root / "export.csv").write_text(
+        "recorded_at,user,type,value\n"
+        "2021-03-28 01:30:00 UTC,u1,glucose,5.5\n"
+        "2021-03-28 03:45:00,u1,glucose,6.0\n", encoding="utf-8")
+    ts = {"column": "recorded_at", "formats": formats}
+    with pytest.raises(IngestError, match="mix values with and without UTC offsets"):
+        ingest_source(SourceConfig.from_mapping(syn.long_config(ts)), root, syn.concepts())
+
+
 def test_timestamp_format_and_formats_cannot_both_be_set():
     with pytest.raises(ConfigError, match="exactly one"):
         SourceConfig.from_mapping(syn.long_config(

@@ -537,8 +537,22 @@ class _Engine:
             missing = nonnull & parsed.isna()
             if not missing.any():
                 break
-            trial = self._parse_timestamp_values(raw, fmt, offsets)
-            parsed = parsed.where(~missing, trial)
+            trial = self._parse_timestamp_values(raw.loc[missing], fmt, offsets).reindex(raw.index)
+            matches = missing & trial.notna()
+            if not matches.any():
+                continue
+            if not parsed.notna().any():
+                # An all-NaT parse has no timezone evidence; retain the successful fallback's dtype.
+                parsed = trial
+                continue
+            parsed_aware = isinstance(parsed.dtype, pd.DatetimeTZDtype)
+            trial_aware = isinstance(trial.dtype, pd.DatetimeTZDtype)
+            if parsed_aware != trial_aware:
+                raise IngestError(f"{rel}: timestamps mix values with and without UTC offsets.")
+            if parsed_aware:
+                # Named zones (e.g. UTC and GMT via %Z) can differ between declared formats.
+                trial = trial.dt.tz_convert(parsed.dt.tz)
+            parsed = parsed.where(~matches, trial)
         reason[nonnull & parsed.isna()] = "unparseable_timestamp"
         s = self._step(f"{t.name}.timestamps.parse", "timestamps.parse", t.name, None)
         if len(formats) == 1:
