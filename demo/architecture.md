@@ -35,10 +35,12 @@ flowchart TB
         RULE["Rule + verified reference<br/>configs/quality/rules/cardiometabolic.yaml<br/>configs/quality/references.yaml"]:::cond
         APP["Per-dataset application + run authorisation<br/>configs/quality/applications/cgmacros.yaml"]:::study
         PROF["core.profiling (pghd-ready profile)<br/>completeness, coverage, intervals, gaps, sampling origin"]:::core
+        AGREE["core.agreement (pghd-ready agree)<br/>descriptive paired differences between streams"]:::core
     end
 
-    subgraph PREP["Task-specific analytical preparation (pghd-ready prepare)"]
-        ALIGN["core.alignment · core.eligibility<br/>event windows, neighbouring events,<br/>attribute joins, eligibility ledger and funnel"]:::core
+    subgraph PREP["Task-specific analytical preparation"]
+        GROUP["core.event_groups (pghd-ready group-events)<br/>gap policies, membership, attribute totals"]:::core
+        ALIGN["core.alignment · core.eligibility<br/>event windows, neighbouring events,<br/>attribute joins, eligibility ledger and funnel<br/>(pghd-ready prepare)"]:::core
         TASK["Breakfast glucose-response task<br/>configs/tasks/postprandial_breakfast.yaml<br/>conditions/cardiometabolic/tasks/postprandial.py"]:::study
     end
 
@@ -60,6 +62,8 @@ flowchart TB
     RULE --> CONS
     APP --> CONS
     REP --> PROF
+    REP --> AGREE
+    REP --> GROUP
     REP --> ALIGN
     TASK --> ALIGN
     ALIGN --> AT
@@ -68,6 +72,8 @@ flowchart TB
     REP -. "fasting glucose (refinement only)" .-> REF
     CONS --> OUT
     PROF --> OUT
+    AGREE --> OUT
+    GROUP --> OUT
     AT --> OUT
     EXP --> OUT
     REF --> OUT
@@ -75,9 +81,9 @@ flowchart TB
 
 Reading the diagram:
 - **Integration is configuration-first.** CGMacros is ingested through YAML alone, with no CGMacros-specific Python code. The engine's built-in declarative transforms cover column mapping, units, documented limits and error codes. A transform registry exists for sources that need custom code.
-- **Quality assessment is standalone.** It needs no task, model or labels, and it does not change the data.
+- **Quality assessment is standalone.** It needs no task, model or labels, and it does not change the data. Stream agreement is descriptive only.
 - **Research logic sits at the edges.**
-  - The core alignment and eligibility modules know nothing about glucose or meals; the breakfast-specific definitions are in the task config and module.
+  - Event grouping and the core alignment/eligibility modules know nothing about glucose or meals; research-specific definitions stay in configuration and condition modules.
   - The prediction experiments are single-purpose modules, not a model framework.
   - A test (`tests/test_core_independence.py`) fails if dataset or condition terms appear in `core/`.
 
@@ -93,8 +99,8 @@ flowchart LR
         direction TB
         g1["ingest, config, transforms, units, concepts"]:::core
         g2["schemas, annotations, sampling, provenance, io, report"]:::core
-        g3["consistency, profiling"]:::core
-        g4["alignment, eligibility"]:::core
+        g3["consistency, profiling, agreement"]:::core
+        g4["event_groups, alignment, eligibility"]:::core
     end
     subgraph C["Cardiometabolic · src/pghd_ready/conditions/cardiometabolic + configs"]
         direction TB
@@ -134,10 +140,10 @@ The quality profile has its own manifest (`profile_manifest.json`) that hashes t
 
 | Area | Implemented | Not implemented (yet) |
 |---|---|---|
-| Inputs | Delimited text (CSV) via YAML configuration; a transform registry for custom code | JSON, FHIR, Open mHealth, free text |
+| Inputs | Delimited text (CSV) via YAML configuration; file exclusion, headerless columns, multiple timestamp formats; a transform registry for custom code | JSON, FHIR, Open mHealth, free text |
 | Representation | Observations, events, participant attributes and streams; three-state sampling origin; flags and annotations | Medication and patient-reported representations |
 | Consistency checks | One rule type (linear derivation); one rule (non-HDL); review-mode run | File writers, a CLI, plausibility rules |
-| Data-quality profiling | Descriptive profiling per participant, stream and day | Libre–Dexcom agreement, event and attribute profiling, figures |
-| Task preparation | Generic windows and eligibility; one task (breakfast iAUC) | Lunch and dinner, use of the quality profile in eligibility |
+| Data-quality profiling | Descriptive profiling per participant, stream and day; descriptive stream agreement | Inferential agreement analysis, event and attribute profiling, figures |
+| Task preparation | Configurable event grouping; generic windows and eligibility; one task (breakfast iAUC) | Lunch and dinner, use of the quality profile in eligibility |
 | Prediction | Two bounded experiments on one dataset | A general modelling framework, external validation |
-| Sources tested | CGMacros; one fictional synthetic dataset | A second real dataset |
+| Sources tested | CGMacros; BIG IDEAs Lab (integration and profiling); one fictional synthetic dataset | Additional public datasets |

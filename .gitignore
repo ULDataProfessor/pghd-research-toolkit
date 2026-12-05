@@ -234,6 +234,9 @@ data/synthetic/*
 PROJECT_BRIEF.md
 docs/*
 # ...except the public documents
+!docs/README.md
+!docs/event_grouping.md
+!docs/stream_agreement.md
 !docs/modelling_report.md
 !docs/portability_report.md
 !docs/methods.md

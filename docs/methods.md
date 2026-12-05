@@ -23,7 +23,43 @@ Data streams can carry optional domain tags. The tags describe data; they are no
   --out       data/processed/wearable_demo
 ```
 
-The run writes standardised Parquet tables, audit files and `ingestion_report.md`, which explains in plain language what was read, mapped, transformed, flagged or rejected. A successful run does not mean the data are fit for any particular analysis. Files with metadata lines above the header (for example LibreView exports) are read with `read: {header_row: N}`; this has been tested on a synthetic LibreView-style file only.
+The run writes standardised Parquet tables, audit files and `ingestion_report.md`, which explains in plain language what was read, mapped, transformed, flagged or rejected. A successful run does not mean the data are fit for any particular analysis.
+
+### Source-table options
+
+These options are declared in the source configuration. Rejected rows and assumptions stay in the audit trail; nothing is guessed or silently corrected.
+
+**Metadata above the header.** Files with lines above the header (for example LibreView exports) are read with `read: {header_row: N}` (1-based physical line of the header). Lines above it are skipped without being parsed and are counted in the ingestion report; source rows and file hashes still refer to the original file. This has been tested on a synthetic LibreView-style file only.
+
+**Headerless files.** When a delimited file has no header row, declare the column names:
+
+```yaml
+read:
+  columns: ["Device Timestamp", "Record Type", "Historic Glucose mmol/L"]
+  header_row: 1   # first data line (1-based); can skip a preamble
+```
+
+Names are normalised; duplicates after normalisation are rejected. `source_row` remains the physical line in the original file. Declared columns are logged only when used. A truncated file that is missing fields still cannot invent those columns; exclude the file if the layout is unknown.
+
+**Excluding matched files.** A table may keep a broad glob and drop known-bad paths:
+
+```yaml
+files:
+  glob: "**/Food_Log_*.csv"
+  exclude: ["003/Food_Log_003.csv"]
+```
+
+`exclude` is a list of non-empty strings (not a single string). Patterns are case-sensitive `fnmatch` rules; a pattern without `/` also matches the basename. Exclusion applies to both `glob` and `path` resolution. If every match is excluded, ingest fails rather than writing an empty table. Excluded paths are named on the read step as `excluded_files` only when exclusion is configured.
+
+**Multiple timestamp formats.** A timestamp spec may list ordered alternatives instead of a single `format`:
+
+```yaml
+timestamp:
+  column: datetime
+  formats: ["%Y-%m-%d %H:%M:%S", "%m/%d/%y %H:%M"]
+```
+
+Give exactly one of `format` or `formats`. The first format that parses the whole value wins; remaining formats are tried only for still-unparsed values. None match → `unparseable_timestamp` rejection (kept). Mixing offset and naive values in one table still errors. Ambiguous calendar text is not reinterpreted unless an alternative format is declared. One format is logged as `format`; several as `formats` joined with `|`.
 
 ## Data-quality profiling
 
@@ -43,6 +79,14 @@ The run writes standardised Parquet tables, audit files and `ingestion_report.md
 - **Dates are shifted** in CGMacros, so calendar days are not real dates.
 
 The `--m1` option used by several commands is the output directory of an ingestion run.
+
+## Event grouping
+
+`pghd-ready group-events` derives grouped events from one configured event type in a finished ingestion run. It keeps a membership table and attribute-coverage counts; source events are unchanged. This is a preparation tool with explicit gap and labelling policies, not a validated definition of a real-world episode. Commands, boundary rules and outputs are in the [event-grouping notes](event_grouping.md). The [example configuration](../configs/grouping/example.yaml) uses fictional event names.
+
+## Descriptive stream agreement
+
+`pghd-ready agree` pairs two observation streams that share one concept and one unit, using exact timestamps or a declared nearest-match tolerance. It records exclusions, sampling-origin policy and pair lineage, and reports descriptive differences only. It does not establish clinical interchangeability. Commands, policies and outputs are in the [stream-agreement notes](stream_agreement.md). The [example configuration](../configs/agreement/example.yaml) compares the fictional wearable demo's two patch streams.
 
 ## Task preparation: breakfast glucose response
 
