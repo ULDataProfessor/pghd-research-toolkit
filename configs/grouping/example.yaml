@@ -1,0 +1,15 @@
+# Fictional policy illustrating the available settings; not a validated definition.
+# Adapt the event type, attribute and interval to the question and source semantics.
+grouping:
+  source_event_type: logged_item
+  output_event_type: activity_episode
+  gap_s: 600
+  gap_from: previous_start
+  sum_attributes: [duration_s]
+  clock_labels:
+    - {subtype: daytime, start: "06:00", end: "22:00"}
+    - {subtype: overnight, start: "22:00", end: "06:00"}
+  unlabelled_subtype: null
+  note: >-
+    This fictional example groups consecutive starts at most ten minutes apart.
+    The clock windows are declared analytical choices, not inferred event meanings.

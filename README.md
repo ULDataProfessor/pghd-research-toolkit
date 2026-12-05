@@ -38,7 +38,7 @@ See the [architecture page](demo/architecture.md) for the detailed view.
 | **Data integration** | Configuration-driven CSV ingestion into a common representation of observations, events, participant attributes and data streams. Preserves source context, rejected records and assumptions. |
 | **Data-quality assessment** | Participant-, stream- and day-level profiling of completeness, timestamp coverage, sampling intervals and gaps. |
 | **Consistency checks** | Checks reported values against published definitions. Currently one check: non-HDL cholesterol (Python API). |
-| **Analytical preparation** | Event-based temporal alignment, eligibility assessment and preparation of a breakfast glucose-response research task. |
+| **Analytical preparation** | [Configurable event grouping](docs/event_grouping.md) with membership lineage and attribute coverage; event-based temporal alignment, eligibility assessment and preparation of a breakfast glucose-response research task. |
 | **Predictive evaluation** | A bounded modelling experiment using participant-level validation to evaluate prediction of breakfast glucose-response measures. |
 | **Provenance and reproducibility** | Run manifests, input/output checksums, configuration tracking and code-version metadata. |
 
