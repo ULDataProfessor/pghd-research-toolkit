@@ -1,0 +1,13 @@
+# Synthetic demonstration: both patch streams record the same concept in mg/dL.
+# After running demo/README.md's fictional wearable ingestion, compare its streams:
+# pghd-ready agree --config configs/agreement/example.yaml \
+#   --m1 data/processed/wearable_demo --out data/processed/wearable_demo/agreement
+agreement:
+  left_stream: patch_a
+  right_stream: patch_b
+  pairing: exact_timestamp
+  tolerance_s: 0
+  concept: glucose_interstitial
+  # Required: native_only, native_and_unknown, or all. This example admits unknown origin,
+  # excludes explicitly interpolated values, and reports the origin counts.
+  inclusion_policy: native_and_unknown
