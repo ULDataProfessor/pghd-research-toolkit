@@ -403,12 +403,28 @@ class ReadSpec:
     delimiter: str = ","
     na_values: tuple[str, ...] = ("",)
     drop_columns: tuple[str, ...] = ()
-    header_row: int = 1  # 1-based physical line of the header; lines above it are skipped unparsed
+    header_row: int = 1  # 1-based physical text line or worksheet row; earlier rows are skipped unparsed
+    format: str = "csv"
+    sheet: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.format not in ("csv", "xlsx"):
+            raise ConfigError("read.format must be 'csv' or 'xlsx'.")
+        if isinstance(self.header_row, bool) or not isinstance(self.header_row, int) or self.header_row < 1:
+            raise ConfigError("read.header_row must be a whole number >= 1.")
+        if self.format == "xlsx" and (not isinstance(self.sheet, str) or not self.sheet.strip()):
+            raise ConfigError("read.sheet must name an explicit worksheet when read.format is xlsx.")
+        if self.format == "xlsx" and (self.encoding != "utf-8-sig" or self.delimiter != ","):
+            raise ConfigError("read.encoding/delimiter apply only to CSV, not XLSX.")
+        if self.format == "csv" and self.sheet is not None:
+            raise ConfigError("read.sheet is only supported with read.format: xlsx.")
 
     @classmethod
     def parse(cls, where: str, spec: Mapping[str, Any] | None) -> "ReadSpec":
         spec = spec or {}
-        _check_keys(where, spec, {"encoding", "delimiter", "na_values", "drop_columns", "header_row"})
+        _check_keys(where, spec, {"encoding", "delimiter", "na_values", "drop_columns", "header_row", "format", "sheet"})
+        if spec.get("format", "csv") == "xlsx" and any(k in spec for k in ("encoding", "delimiter")):
+            raise ConfigError(f"{where}: encoding/delimiter apply only to CSV, not XLSX.")
         header_row = spec.get("header_row", 1)
         if isinstance(header_row, bool) or not isinstance(header_row, int) or header_row < 1:
             raise ConfigError(f"{where}.header_row: expected a whole number >= 1 (1-based line), got {header_row!r}.")
@@ -417,7 +433,7 @@ class ReadSpec:
             delimiter=spec.get("delimiter", ","),
             na_values=tuple(str(v) for v in spec.get("na_values", [""])),
             drop_columns=tuple(spec.get("drop_columns") or ()),
-            header_row=header_row,
+            header_row=header_row, format=spec.get("format", "csv"), sheet=spec.get("sheet"),
         )
 
 

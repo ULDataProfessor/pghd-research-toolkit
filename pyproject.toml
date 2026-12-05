@@ -23,6 +23,7 @@ pghd-ready = "pghd_ready.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+excel = ["openpyxl>=3.1.5,<4"]  # optional .xlsx support
 experiment = ["scikit-learn>=1.4"]  # prediction experiment's random forest only; naive and linear models run without it
 
 [tool.setuptools.packages.find]

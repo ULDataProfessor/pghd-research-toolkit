@@ -10,10 +10,10 @@ All timestamps in one table share one temporal policy: either naive local clock
 time (``tz=None``) or timezone-aware time in a single zone (e.g. ``"UTC"``).
 
 Lineage convention: ``source_file`` is the path relative to the source's data
-root and ``source_row`` is the **1-based physical line number** in that file at
-which the source record starts (the header is line 1). Blank lines and quoted
-fields spanning several lines are accounted for, so ``source_row`` can be used
-to open the file at the right line.
+root and ``source_row`` is the **1-based physical text line or worksheet row**.
+``source_sheet`` is the XLSX worksheet name (null for CSV); ``source_table`` names
+the configuration selection. These nullable columns are optional when reading
+legacy outputs. Blank text lines and multiline quoted fields remain accounted for.
 """
 
 from __future__ import annotations
@@ -26,6 +26,8 @@ import pandera.pandas as pa
 from .annotations import FLAG_CODE_PATTERN
 
 REJECTION_REASONS = (
+    "excel_formula_cell",  # selected row contains an unevaluated spreadsheet formula
+    "excel_error_cell",  # selected row contains an Excel error cell
     "field_count_mismatch",  # more fields than header columns; cannot be mapped to columns
     "empty_row",  # every field empty
     "missing_participant_id",
@@ -35,7 +37,7 @@ REJECTION_REASONS = (
     "removed_by_transform",  # observation removed by a configured named transform
 )
 
-SCHEMA_VERSION = "0.2"  # 0.2: nullable three-state is_interpolated; streams sampling-origin counts
+SCHEMA_VERSION = "0.3"  # 0.3: nullable source_sheet/source_table lineage; optional when reading legacy tables
 
 
 def _is_flag_list(value) -> bool:
@@ -61,6 +63,8 @@ def _non_empty_str(nullable: bool = False) -> pa.Column:
 def _lineage_columns(with_column: bool = True) -> dict[str, pa.Column]:
     cols = {
         "source_file": _non_empty_str(),
+        "source_sheet": pa.Column(str, nullable=True, required=False),
+        "source_table": pa.Column(str, nullable=True, required=False),
         "source_row": pa.Column("Int64", nullable=True),
     }
     if with_column:
@@ -243,6 +247,7 @@ def rejected_record_schema(tz: str | None = None) -> pa.DataFrameSchema:
             "source_dataset": _non_empty_str(),
             "table": _non_empty_str(),
             "source_file": _non_empty_str(),
+            "source_sheet": pa.Column(str, nullable=True, required=False),
             "source_row": pa.Column("Int64", nullable=True),
             "record_scope": pa.Column(str, checks=pa.Check.isin(["source_row", "observation"])),
             "participant_id": pa.Column(str, nullable=True),
