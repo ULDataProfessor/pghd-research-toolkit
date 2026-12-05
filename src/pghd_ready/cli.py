@@ -11,7 +11,7 @@
                        --out data/processed/<source>/tasks/<task>
 
 Exit codes: 0 = success, 0 = completed with warnings (see the report), 1 = failed.
-An ``ingestion_report.md`` is written to ``--out`` in every case.
+The ``ingest`` command writes an ``ingestion_report.md`` to ``--out`` even when ingestion fails.
 """
 
 from __future__ import annotations
@@ -35,6 +35,24 @@ def _ingest(args: argparse.Namespace) -> int:
     label = {"success": "SUCCESS", "warnings": "COMPLETED WITH WARNINGS"}[outcome.status]
     print(f"Ingestion {label}: " + ", ".join(f"{k}={v}" for k, v in rows.items()))
     print(f"Report: {report}")
+    return 0
+
+
+def _inspect(args: argparse.Namespace) -> int:
+    import json
+
+    from .core.source_inspection import inspect_source, render_inspection
+    try:
+        report = inspect_source(args.path, format=args.format, sheet=args.sheet, header_row=args.header_row,
+                                preview_rows=args.preview_rows, scan_rows=args.scan_rows,
+                                max_columns=args.max_columns, delimiter=args.delimiter, encoding=args.encoding)
+    except Exception as exc:
+        print(f"Inspection FAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False))
+    else:
+        print(render_inspection(report), end="")
     return 0
 
 
@@ -85,6 +103,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", required=True, type=Path, help="output directory (should be git-ignored)")
     p.add_argument("--base-dir", type=Path, default=Path.cwd(), help="base for relative paths in manifest and report")
     p.set_defaults(func=_ingest)
+    p = sub.add_parser("inspect", help="Inspect a local CSV or .xlsx source without ingestion or source changes.")
+    p.add_argument("path", type=Path, help="local source file")
+    p.add_argument("--format", choices=["csv", "xlsx"], help="source format; otherwise use the file extension")
+    p.add_argument("--sheet", help="exact worksheet name; omit to list workbook sheets only")
+    p.add_argument("--header-row", type=int, default=1, help="1-based physical header row (default: 1)")
+    p.add_argument("--preview-rows", type=int, default=0, help="explicitly display up to 100 data records (default: 0)")
+    p.add_argument("--scan-rows", type=int, default=100, help="inspect up to 10000 data records (default: 100)")
+    p.add_argument("--max-columns", type=int, default=100, help="inspect/display up to 256 columns (default: 100)")
+    p.add_argument("--delimiter", default=",", help="CSV delimiter; no delimiter guessing")
+    p.add_argument("--encoding", default="utf-8-sig", help="CSV text encoding (default: utf-8-sig)")
+    p.add_argument("--json", action="store_true", help="emit the inspection report as JSON")
+    p.set_defaults(func=_inspect)
     p = sub.add_parser("profile", help="Descriptive data-quality profile of a finished ingestion run.")
     p.add_argument("--m1", required=True, type=Path, help="Ingestion output directory (e.g. data/processed/<source>)")
     p.add_argument("--out", required=True, type=Path, help="output directory (should be git-ignored)")
