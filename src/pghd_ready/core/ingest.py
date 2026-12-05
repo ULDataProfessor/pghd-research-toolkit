@@ -468,18 +468,22 @@ class _Engine:
         """Read a delimited file as text, tracking the physical start line of every record."""
         with open(path, encoding=t.read.encoding, newline="") as fh:
             skipped = 0
-            while skipped < t.read.header_row - 1:  # lines above the header: counted, never parsed
+            while skipped < t.read.header_row - 1:  # lines above the header or first data row: counted, never parsed
                 if not fh.readline():
-                    raise IngestError(f"{rel}: file ends before the header on line {t.read.header_row} "
+                    what = "first data row" if t.read.columns else "header"
+                    raise IngestError(f"{rel}: file ends before the {what} on line {t.read.header_row} "
                                       f"(read.header_row).")
                 skipped += 1
             reader = csv.reader(fh, delimiter=t.read.delimiter)
-            try:
-                header = next(reader)
-            except StopIteration as exc:
-                raise IngestError(f"{rel}: file is empty." if not skipped else
-                                  f"{rel}: no header on line {t.read.header_row} (read.header_row).") from exc
-            names = _dedupe_header(header)
+            if t.read.columns:
+                names = _dedupe_header(list(t.read.columns))
+            else:
+                try:
+                    header = next(reader)
+                except StopIteration as exc:
+                    raise IngestError(f"{rel}: file is empty." if not skipped else
+                                      f"{rel}: no header on line {t.read.header_row} (read.header_row).") from exc
+                names = _dedupe_header(header)
             records, lines, overlong = [], [], []
             blank = padded = 0
             next_start = skipped + reader.line_num + 1
@@ -853,7 +857,11 @@ class _Engine:
             pf.header_map = {k: v for k, v in pf.header_map.items() if v not in dropped}
 
         rs = self._step(f"{t.name}.read", "read", t.name, None, function="core.ingest.read_delimited")
-        rs.notes.add(f"all values read as text; source_row = physical start line (header = {t.read.header_row})")
+        if t.read.columns:
+            rs.notes.add("column names were declared in configuration; this file has no header row")
+            rs.fixed_params["declared_columns"] = len(t.read.columns)
+        else:
+            rs.notes.add(f"all values read as text; source_row = physical start line (header = {t.read.header_row})")
         self._count(rs, pf.n_records, len(pf.df), encoding=t.read.encoding, delimiter=t.read.delimiter)
         rs.fixed_params["files"] = rs.fixed_params.get("files", 0) + 1
         rs.fixed_params["blank_lines_skipped"] = rs.fixed_params.get("blank_lines_skipped", 0) + pf.n_blank_lines
