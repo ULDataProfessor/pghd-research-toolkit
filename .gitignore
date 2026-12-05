@@ -241,3 +241,6 @@ planning/
 
 # Participant-level generated reports
 reports/local/
+
+# Public guide for researcher-declared readiness checks
+!docs/readiness_checks.md
