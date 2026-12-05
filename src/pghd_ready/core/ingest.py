@@ -542,24 +542,55 @@ class _Engine:
                               "detail": detail, "raw_record": raw_record})
 
     # ------------------------------------------------------------- timestamps
+    @staticmethod
+    def _parse_timestamp_values(raw: pd.Series, fmt: str, offsets: bool) -> pd.Series:
+        if offsets:
+            return pd.to_datetime(raw, format=fmt, errors="coerce", utc=True)
+        return pd.to_datetime(raw, format=fmt, errors="coerce")
+
     def _parse_timestamps(self, t: TableSpec, rel: str, raw: pd.Series) -> tuple[pd.Series, pd.Series]:
         """Return (timestamps, reason) where reason names why a row has no usable timestamp."""
         spec = t.timestamp
-        fmt = spec.format
+        formats = spec.formats or (spec.format,)
         nonnull = raw.notna()
         reason = pd.Series(None, index=raw.index, dtype=object)
         reason[~nonnull] = "missing_timestamp"
         has_offset = raw[nonnull].str.strip().str.contains(_OFFSET_RE)
         if len(has_offset) and has_offset.all():
-            # explicit offsets (possibly differing, e.g. across DST): exact conversion to UTC
-            parsed = pd.to_datetime(raw, format=fmt, errors="coerce", utc=True)
+            offsets = True  # explicit offsets (possibly differing, e.g. across DST): exact conversion to UTC
         elif not has_offset.any():
-            parsed = pd.to_datetime(raw, format=fmt, errors="coerce")
+            offsets = False
         else:
             raise IngestError(f"{rel}: timestamps mix values with and without UTC offsets.")
+        parsed = self._parse_timestamp_values(raw, formats[0], offsets)
+        for fmt in formats[1:]:
+            missing = nonnull & parsed.isna()
+            if not missing.any():
+                break
+            trial = self._parse_timestamp_values(raw.loc[missing], fmt, offsets).reindex(raw.index)
+            matches = missing & trial.notna()
+            if not matches.any():
+                continue
+            if not parsed.notna().any():
+                # An all-NaT parse has no timezone evidence; retain the successful fallback's dtype.
+                parsed = trial
+                continue
+            parsed_aware = isinstance(parsed.dtype, pd.DatetimeTZDtype)
+            trial_aware = isinstance(trial.dtype, pd.DatetimeTZDtype)
+            if parsed_aware != trial_aware:
+                raise IngestError(f"{rel}: timestamps mix values with and without UTC offsets.")
+            if parsed_aware:
+                # Named zones (e.g. UTC and GMT via %Z) can differ between declared formats.
+                trial = trial.dt.tz_convert(parsed.dt.tz)
+            parsed = parsed.where(~matches, trial)
         reason[nonnull & parsed.isna()] = "unparseable_timestamp"
         s = self._step(f"{t.name}.timestamps.parse", "timestamps.parse", t.name, None)
-        self._count(s, int(nonnull.sum()), int(parsed.notna().sum()), format=fmt)
+        if len(formats) == 1:
+            self._count(s, int(nonnull.sum()), int(parsed.notna().sum()), format=formats[0])
+        else:
+            # The whole list is recorded, in order. The first format that parses a value wins; later formats
+            # are not a guess at the calendar, they are the declared alternatives for this table.
+            self._count(s, int(nonnull.sum()), int(parsed.notna().sum()), formats="|".join(formats))
         aware = isinstance(parsed.dtype, pd.DatetimeTZDtype)
         if aware:
             if spec.assume_timezone:

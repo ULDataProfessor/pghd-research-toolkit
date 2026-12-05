@@ -434,14 +434,30 @@ class ReadSpec:
 @dataclass(frozen=True)
 class TimestampSpec:
     column: tuple[str, ...]
-    format: str  # strftime format or "ISO8601"
+    format: str  # strftime format or "ISO8601"; the first entry when several formats are declared
     assume_timezone: str | None = None  # localise naive source times to this zone (explicit, never inferred)
     timezone_justification: BasisSpec | None = None  # required with assume_timezone
+    formats: tuple[str, ...] = ()  # tried in order, per value; empty means ``format`` alone
 
     @classmethod
     def parse(cls, where: str, spec: Mapping[str, Any]) -> "TimestampSpec":
-        _check_keys(where, spec, {"column", "format", "assume_timezone", "basis", "evidence", "assumption_ids"},
-                    {"column", "format"})
+        _check_keys(where, spec, {"column", "format", "formats", "assume_timezone", "basis", "evidence",
+                                  "assumption_ids"}, {"column"})
+        if "format" in spec and "formats" in spec:
+            raise ConfigError(f"{where}: give exactly one of 'format' or 'formats'.")
+        if "formats" in spec:
+            formats = spec["formats"]
+            if isinstance(formats, str) or not isinstance(formats, list) or not formats:
+                raise ConfigError(f"{where}.formats: expected a non-empty list of format strings.")
+            if not all(isinstance(f, str) and f.strip() for f in formats):
+                raise ConfigError(f"{where}.formats: each entry must be a non-empty format string.")
+            if len(set(formats)) != len(formats):
+                raise ConfigError(f"{where}.formats: the same format is listed more than once.")
+            formats = tuple(formats)
+        elif isinstance(spec.get("format"), str) and spec["format"].strip():
+            formats = (spec["format"],)
+        else:
+            raise ConfigError(f"{where}: expected 'format' or 'formats'.")
         just = None
         if spec.get("assume_timezone"):
             if "basis" not in spec:
@@ -452,7 +468,7 @@ class TimestampSpec:
                 raise ConfigError(f"{where}: localising naive times is not structural; use 'documented' or 'assumption'.")
         elif any(k in spec for k in ("basis", "evidence", "assumption_ids")):
             raise ConfigError(f"{where}: basis/evidence/assumption_ids only apply together with assume_timezone.")
-        return cls(_aliases(f"{where}.column", spec["column"]), spec["format"], spec.get("assume_timezone"), just)
+        return cls(_aliases(f"{where}.column", spec["column"]), formats[0], spec.get("assume_timezone"), just, formats)
 
 
 @dataclass(frozen=True)
