@@ -404,20 +404,30 @@ class ReadSpec:
     na_values: tuple[str, ...] = ("",)
     drop_columns: tuple[str, ...] = ()
     header_row: int = 1  # 1-based physical line of the header; lines above it are skipped unparsed
+    columns: tuple[str, ...] = ()  # when set, the file has no header; header_row is the first data line
 
     @classmethod
     def parse(cls, where: str, spec: Mapping[str, Any] | None) -> "ReadSpec":
         spec = spec or {}
-        _check_keys(where, spec, {"encoding", "delimiter", "na_values", "drop_columns", "header_row"})
+        _check_keys(where, spec, {"encoding", "delimiter", "na_values", "drop_columns", "header_row", "columns"})
         header_row = spec.get("header_row", 1)
         if isinstance(header_row, bool) or not isinstance(header_row, int) or header_row < 1:
             raise ConfigError(f"{where}.header_row: expected a whole number >= 1 (1-based line), got {header_row!r}.")
+        columns = spec.get("columns") or ()
+        if isinstance(columns, str) or not isinstance(columns, (list, tuple)):
+            raise ConfigError(f"{where}.columns: expected a list of column names.")
+        if not all(isinstance(c, str) and c.strip() for c in columns):
+            raise ConfigError(f"{where}.columns: each column name must be a non-empty string.")
+        normalised = [normalize_header(c) for c in columns]
+        if len(set(normalised)) != len(normalised):
+            raise ConfigError(f"{where}.columns: declared names are indistinguishable after normalisation.")
         return cls(
             encoding=spec.get("encoding", "utf-8-sig"),
             delimiter=spec.get("delimiter", ","),
             na_values=tuple(str(v) for v in spec.get("na_values", [""])),
             drop_columns=tuple(spec.get("drop_columns") or ()),
             header_row=header_row,
+            columns=tuple(columns),
         )
 
 
