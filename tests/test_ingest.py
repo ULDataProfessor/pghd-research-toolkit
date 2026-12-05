@@ -380,6 +380,33 @@ def test_long_format_with_offsets_to_utc(tmp_path):
     assert u1.raw_value.tolist() == ["5.5", "6.0"]
 
 
+def test_several_timestamp_formats_are_tried_in_order(tmp_path):
+    root = tmp_path / "raw"
+    root.mkdir()
+    (root / "export.csv").write_text(
+        "recorded_at,user,type,value\n"
+        "2021-03-28 01:30:00,u1,glucose,5.5\n"
+        "3/28/21 3:45,u1,glucose,6.0\n"
+        "not-a-time,u1,glucose,6.1\n",
+        encoding="utf-8")
+    ts = {"column": "recorded_at", "formats": ["%Y-%m-%d %H:%M:%S", "%m/%d/%y %H:%M"],
+          "assume_timezone": "UTC", "basis": "assumption", "assumption_ids": ["A-TZ"]}
+    res = ingest_source(SourceConfig.from_mapping(syn.long_config(ts)), root, syn.concepts())
+    got = res.observations.sort_values("timestamp")
+    assert got.raw_value.tolist() == ["5.5", "6.0"]
+    assert got.timestamp.dt.strftime("%H:%M").tolist() == ["01:30", "03:45"]
+    assert res.rejected_records.reason.tolist() == ["unparseable_timestamp"]
+    parsed = next(r for r in res.transform_log.records if r.operation == "timestamps.parse")
+    assert parsed.params["formats"] == "%Y-%m-%d %H:%M:%S|%m/%d/%y %H:%M"
+    assert "format" not in parsed.params
+
+
+def test_timestamp_format_and_formats_cannot_both_be_set():
+    with pytest.raises(ConfigError, match="exactly one"):
+        SourceConfig.from_mapping(syn.long_config(
+            {"column": "recorded_at", "format": "ISO8601", "formats": ["ISO8601", "%m/%d/%y %H:%M"]}))
+
+
 def test_naive_times_localised_only_when_declared_with_basis(tmp_path):
     root = syn.write_long_source(tmp_path / "raw", with_offsets=False)
     ts = {"column": "recorded_at", "format": "%Y-%m-%d %H:%M:%S"}
