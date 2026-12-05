@@ -121,6 +121,8 @@ I'd welcome input on:
 
 Please open a [GitHub issue](https://github.com/lkaleis/pghd-research-toolkit/issues) to share feedback or discuss contributions.
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup, synthetic test commands and pull-request guidance.
+
 **Please never include participant-level or other personal health data in issues, pull requests, tests or examples.**
 
 ## Licence and data
