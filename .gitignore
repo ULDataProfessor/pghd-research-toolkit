@@ -237,6 +237,7 @@ docs/*
 !docs/modelling_report.md
 !docs/portability_report.md
 !docs/methods.md
+!docs/stream_agreement.md
 planning/
 
 # Participant-level generated reports
