@@ -159,6 +159,7 @@ def test_clock_labels_use_first_start_own_timezone_and_cross_midnight():
     {"sum_attributes": ("participant_id",)}, {"sum_attributes": ("event_id",)},
     {"sum_attributes": ("quality_flags",)}, {"sum_attributes": ("raw_attributes",)},
     {"sum_attributes": ("source_row",)}, {"sum_attributes": ("start_time",)},
+    {"sum_attributes": ("source_sheet",)}, {"sum_attributes": ("source_table",)},
     {"sum_attributes": "carbohydrate_g"}, {"clock_labels": "invalid"},
 ])
 def test_direct_spec_validation(updates):
@@ -311,3 +312,41 @@ def test_cli_failure_is_reported_without_outputs(tmp_path, capsys):
                  "--base-dir", str(tmp_path)]) == 1
     assert "Event grouping FAILED" in capsys.readouterr().err
     assert not out.exists()
+
+
+def test_grouping_keeps_each_members_sheet_and_the_anchors_lineage(tmp_path):
+    from pghd_ready.core.event_groups import group_m1_run
+
+    events = _events().iloc[:2].copy()
+    events["source_file"] = "input.xlsx"
+    events["source_row"] = pd.array([2, 2], dtype="Int64")
+    events["source_sheet"] = ["First", "Second"]
+    events["source_table"] = ["first_selection", "second_selection"]
+    source, config = _m1_fixture(tmp_path, events)
+    result = group_m1_run(config, source, tmp_path / "grouped", tmp_path)
+    assert result.events.source_file.tolist() == ["input.xlsx"]
+    assert result.events.source_row.tolist() == [2]
+    assert result.events.source_sheet.tolist() == ["First"]
+    assert result.events.source_table.tolist() == ["first_selection"]
+    assert result.membership.source_file.tolist() == ["input.xlsx", "input.xlsx"]
+    assert result.membership.source_row.tolist() == [2, 2]
+    assert result.membership.source_sheet.tolist() == ["First", "Second"]
+    assert result.membership.source_table.tolist() == ["first_selection", "second_selection"]
+    assert result.membership.member_event_id.tolist() == ["a1", "a2"]
+    members = pd.read_parquet(tmp_path / "grouped/membership.parquet")
+    assert members.source_sheet.tolist() == ["First", "Second"]
+    grouped = pd.read_parquet(tmp_path / "grouped/grouped_events.parquet")
+    assert grouped.source_table.tolist() == ["first_selection"]
+    pd.testing.assert_frame_equal(pd.read_parquet(source / "events.parquet").drop(columns="quality_flags"),
+                                  events.drop(columns="quality_flags"))
+
+
+def test_legacy_grouping_inputs_do_not_require_sheet_or_table_lineage():
+    events = _events()
+    result = group_events(events, _spec())
+    assert result.events.columns.tolist() == events.columns.tolist()
+    assert result.membership.source_sheet.isna().all()
+    assert result.membership.source_table.isna().all()
+    assert result.summary["n_source_events"] == 4
+    empty = group_events(events.iloc[:0], _spec())
+    assert {"source_sheet", "source_table"} <= set(empty.membership)

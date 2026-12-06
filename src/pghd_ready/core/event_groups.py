@@ -22,11 +22,12 @@ from .annotations import FLAG_CODE_PATTERN
 from .provenance import RunManifest, config_hash
 
 GROUP_COLUMNS = ["group_event_id", "member_event_id", "participant_id", "position",
-                 "gap_from_previous_s", "source_file", "source_row"]
+                 "gap_from_previous_s", "source_file", "source_sheet", "source_table", "source_row"]
 COVERAGE_COLUMNS = ["group_event_id", "attribute", "n_members", "n_valid", "n_missing", "n_invalid",
                     "coverage", "total_computed"]
 EVENT_FIELDS = {"event_id", "participant_id", "source_dataset", "event_type", "event_subtype", "raw_label",
-                "start_time", "end_time", "quality_flags", "raw_attributes", "source_file", "source_row"}
+                "start_time", "end_time", "quality_flags", "raw_attributes", "source_file", "source_sheet",
+                "source_table", "source_row"}
 OUTPUT_FILES = ("grouped_events.parquet", "membership.parquet", "attribute_coverage.parquet",
                 "group_report.md", "group_summary.json", "group_manifest.json")
 
@@ -235,6 +236,7 @@ def group_events(events: pd.DataFrame, spec: GroupingSpec) -> GroupResult:
                 "start_time": start, "end_time": block["end_time"].max() if "end_time" in block else pd.NaT,
                 "quality_flags": sorted({code for flags in block["quality_flags"] for code in flags}),
                 "source_file": anchor["source_file"], "source_row": anchor["source_row"],
+                "source_sheet": anchor.get("source_sheet"), "source_table": anchor.get("source_table"),
             })
             sums, coverage = {}, {}
             for col in spec.sum_attributes:
@@ -261,6 +263,7 @@ def group_events(events: pd.DataFrame, spec: GroupingSpec) -> GroupResult:
                     "position": position, "gap_from_previous_s": None if previous is None else
                         (member["start_time"] - previous).total_seconds(),
                     "source_file": member["source_file"], "source_row": member["source_row"],
+                    "source_sheet": member.get("source_sheet"), "source_table": member.get("source_table"),
                 })
                 previous = member["start_time"]
     grouped = pd.DataFrame(grouped_rows, columns=events.columns) if grouped_rows else events.iloc[:0].copy()

@@ -69,14 +69,14 @@ complete total.
 | Output | Contents |
 |---|---|
 | `grouped_events.parquet` | Derived events, totals, union of source flags and grouping/coverage metadata |
-| `membership.parquet` | Group and source event IDs, participant, zero-based position, gap from preceding start, source file and physical source row |
+| `membership.parquet` | Group and source event IDs, participant, zero-based position, gap from preceding start, source file, optional sheet/table selection, and physical source row |
 | `attribute_coverage.parquet` | One row per group and configured attribute, with counts and coverage |
 | `group_summary.json` | Aggregate event/group counts, labels and attribute completeness |
 | `group_report.md` | Human-readable aggregate policy and completeness report |
 | `group_manifest.json` | Input/output checksums, configuration hash, code version, parameters and inherited source annotations |
 
 A group ID is `output_event_type:first_member_event_id`. The group event's source
-file/row identifies its first member; the membership table is the complete lineage.
+file/row and any `source_sheet`/`source_table` fields identify its first member; the membership table preserves each member's own sheet and table selection. Events on different sheets can therefore share a workbook path and row number without losing their lineage. The membership table is the complete lineage.
 Group IDs identify anchors within a run, so use the manifest's configuration hash
 to distinguish different policies. Generated IDs that collide with source event
 IDs are rejected.
@@ -99,4 +99,4 @@ result = group_events(events, spec)
 Inputs use the common event representation: non-null participant/source/event
 identities, datetime start times under one timezone policy, source file/row lineage,
 quality-flag lists, and the configured attribute columns. The same configuration
-validation applies when constructing `GroupingSpec` directly.
+validation applies when constructing `GroupingSpec` directly. `source_sheet` and `source_table` are optional: legacy inputs remain valid and their membership lineage is null for these fields. Neither field can be included in `sum_attributes`. This preservation works on ingested tables and requires no Excel dependency.
