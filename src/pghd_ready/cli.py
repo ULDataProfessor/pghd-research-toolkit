@@ -10,8 +10,9 @@
     pghd-ready prepare --task configs/tasks/<task>.yaml --m1 data/processed/<source> \
                        --out data/processed/<source>/tasks/<task>
 
-Exit codes: 0 = success, 0 = completed with warnings (see the report), 1 = failed.
-The ``ingest`` command writes an ``ingestion_report.md`` to ``--out`` even when ingestion fails.
+Exit codes: 0 = success or warnings, 1 = execution error. For ``assess`` only:
+2 = a declared failure threshold matched, 3 = incomplete assessment (NOT_ASSESSED).
+Ingestion writes ``ingestion_report.md`` to ``--out``.
 """
 
 from __future__ import annotations
@@ -101,6 +102,18 @@ def _group_events(args: argparse.Namespace) -> int:
     return 0
 
 
+def _assess(args: argparse.Namespace) -> int:
+    from .core.readiness import assess_profile_run
+    try:
+        result = assess_profile_run(args.profile, args.config, args.out, args.base_dir)
+    except Exception as exc:
+        print(f"Readiness assessment ERROR: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
+    print(f"Readiness assessment {result.summary['overall_status']}")
+    print(f"Report: {args.out / 'readiness_report.md'}")
+    return result.exit_code
+
+
 def _prepare(args: argparse.Namespace) -> int:
     import importlib
 
@@ -161,13 +174,26 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", required=True, type=Path, help="fresh output directory (should be git-ignored)")
     p.add_argument("--base-dir", type=Path, default=Path.cwd(), help="base for relative paths in the manifest")
     p.set_defaults(func=_group_events)
+    p = sub.add_parser("assess", help="Assess profile metrics against researcher-declared thresholds.")
+    p.add_argument("--profile", required=True, type=Path, help="completed profiling output directory")
+    p.add_argument("--config", required=True, type=Path, help="readiness rules YAML")
+    p.add_argument("--out", required=True, type=Path, help="fresh output directory (should be git-ignored)")
+    p.add_argument("--base-dir", type=Path, default=Path.cwd(), help="base for relative paths in the manifest")
+    p.set_defaults(func=_assess)
     p = sub.add_parser("prepare", help="Analytical preparation for a task: windows, eligibility, analysis table.")
     p.add_argument("--task", required=True, type=Path, help="task configuration YAML (configs/tasks/...)")
     p.add_argument("--m1", required=True, type=Path, help="Ingestion output directory")
     p.add_argument("--out", required=True, type=Path, help="output directory (should be git-ignored)")
     p.add_argument("--base-dir", type=Path, default=Path.cwd(), help="base for relative paths in the manifest")
     p.set_defaults(func=_prepare)
-    args = parser.parse_args(argv)
+    arguments = sys.argv[1:] if argv is None else argv
+    try:
+        args = parser.parse_args(arguments)
+    except SystemExit as exc:
+        # Assess reserves 2 for a completed run with a matched failure threshold.
+        if arguments and arguments[0] == "assess" and exc.code == 2:
+            return 1
+        raise
     return args.func(args)
 
 
