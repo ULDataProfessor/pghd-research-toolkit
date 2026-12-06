@@ -109,6 +109,8 @@ Real research datasets must be downloaded separately and used in accordance with
 
 ## Feedback and contributing
 
+To audit a dataset or configuration update, [compare two ingestion runs](docs/run_comparison.md) using their recorded input hashes, configurations and aggregate results.
+
 This project is actively evolving, and feedback from practitioners and researchers is particularly valuable.
 
 I'd welcome input on:

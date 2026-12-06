@@ -236,6 +236,7 @@ docs/*
 # ...except the public documents
 !docs/modelling_report.md
 !docs/portability_report.md
+!docs/run_comparison.md
 !docs/methods.md
 planning/
 
