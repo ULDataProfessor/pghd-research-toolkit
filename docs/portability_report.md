@@ -109,10 +109,12 @@ The breakfast task and the prediction experiment were designed on CGMacros. Runn
 - Undocumented units and ambiguous formats were recorded as assumptions or rejections, not guessed.
 
 **Limitations exposed**
-- **No file-exclusion option.** Excluding one file meant splitting a glob into two tables.
-- **Header handling.** *Update (2026-12-03):* `read.header_row` now reads files whose header is not on the first line (for example a LibreView export, which has a metadata line above the header). Lines above the header are skipped without being parsed and counted in the ingestion report; source rows and file hashes still refer to the original file. Files with no header row at all (issue 1 in §4) still cannot be read, and there is still only one timestamp format per table.
-- **No item-to-meal aggregation.** Task definitions assume labelled meals.
+- **No file-exclusion option.** Excluding one file meant splitting a glob into two tables. *Update (2026-12-05):* `files.exclude` now accepts a list of `fnmatch` patterns on a source table, so a single glob can drop known-bad paths without splitting tables. Excluded paths are named on the read step; excluding every match fails the run. The BIG IDEAs food-log tables that currently use split globs (`00[!3]` / `01?`) can be simplified once that option is adopted in `configs/sources/big_ideas.yaml`.
+- **Header handling.** *Update (2026-12-03):* `read.header_row` now reads files whose header is not on the first line (for example a LibreView export, which has a metadata line above the header). Lines above the header are skipped without being parsed and counted in the ingestion report; source rows and file hashes still refer to the original file. *Update (2026-12-05):* `read.columns` declares names for files with no header row, with `header_row` as the first data line. The food-log file in issue 1 in §4 still cannot be read unless its column layout is known; a truncated file with fewer fields remains a case for exclusion rather than invention.
+- **One timestamp format per table.** *Update (2026-12-05):* a timestamp spec may declare ordered `formats` instead of a single `format`. The heart-rate file in issue 3 in §4 can be admitted only if an alternative format is declared; ambiguous month/day order is still not reinterpreted automatically, and mixing offset with naive values in one table still fails.
+- **No item-to-meal aggregation.** Task definitions assume labelled meals. Configurable [event grouping](event_grouping.md) can derive episodes from consecutive starts with explicit gap and attribute policies, but it does not invent meal labels or replace a research definition of meals.
 - **Concept coverage.** There are no concepts yet for accelerometry, blood volume pulse, electrodermal activity, inter-beat interval or skin temperature.
+- **Cross-device agreement.** *Update (2026-12-05):* descriptive [stream agreement](stream_agreement.md) can compare two streams that share a concept and unit. It reports paired differences and exclusion counts; it does not establish clinical interchangeability or replace a study-specific agreement analysis.
 
 ## 8. Reproduce
 

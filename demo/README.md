@@ -175,7 +175,7 @@ None of these differences is distinguishable from zero, so none of the refinemen
 - **Interpolated glucose data:** the released CGM values were interpolated to one-minute rows by the dataset authors, which may affect both the pre-meal baseline and the iAUC.
 - **Dataset-derived outcome:** the signed iAUC is an analytical construct, not a clinically validated measure of glucose response.
 - **No demonstrated clinical utility** or generalisability to other populations, devices, conditions or meal settings.
-- **Toolkit scope:** delimited-text inputs only, one consistency rule, no plausibility rules or Libre–Dexcom agreement yet, and one task on one real dataset ([full list](architecture.md#what-is-and-is-not-implemented)).
+- **Toolkit scope:** delimited-text inputs only, one consistency rule, no plausibility rules, descriptive stream agreement only (not inferential or clinical interchangeability), and one breakfast task on one fully modelled real dataset ([full list](architecture.md#what-is-and-is-not-implemented)).
 
 ## 7. Reproduce the example
 

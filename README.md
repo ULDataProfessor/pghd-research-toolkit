@@ -4,7 +4,7 @@
 
 > **Status: Early-stage research software.** PGHD-Ready is not a clinical product and has not been clinically validated. It has been tested on two public research datasets. Feedback and contributions are welcome.
 
-**New here?** Start with the [end-to-end demonstration](demo/README.md) or explore the [architecture](demo/architecture.md).
+**New here?** Start with the [end-to-end demonstration](demo/README.md), explore the [architecture](demo/architecture.md), or browse the [documentation index](docs/README.md).
 
 ## The problem
 
@@ -35,14 +35,15 @@ See the [architecture page](demo/architecture.md) for the detailed view.
 
 | Capability | Current implementation |
 |---|---|
-| **Data integration** | Configuration-driven CSV and XLSX worksheet ingestion into a common representation of observations, events, participant attributes and data streams. Preserves source context, rejected records and assumptions. |
+| **Data integration** | Configuration-driven CSV and XLSX worksheet ingestion into a common representation of observations, events, participant attributes and data streams. Supports file exclusion, headerless columns and multiple timestamp formats. Preserves source context, rejected records and assumptions. |
 | **Data-quality assessment** | Participant-, stream- and day-level profiling of completeness, timestamp coverage, sampling intervals and gaps. |
 | **Consistency checks** | Checks reported values against published definitions. Currently one check: non-HDL cholesterol (Python API). |
 | **Analytical preparation** | [Configurable event grouping](docs/event_grouping.md) with membership lineage and attribute coverage; event-based temporal alignment, eligibility assessment and preparation of a breakfast glucose-response research task. |
+| **Stream comparison** | Descriptive [agreement between observation streams](docs/stream_agreement.md) that share a concept and unit, with exclusion accounting and sampling-origin policy. |
 | **Predictive evaluation** | A bounded modelling experiment using participant-level validation to evaluate prediction of breakfast glucose-response measures. |
 | **Provenance and reproducibility** | Run manifests, input/output checksums, configuration tracking and code-version metadata. |
 
-The toolkit is configuration-driven, with shared processing components and condition-specific research definitions. Commands, definitions and caveats are in the [methods notes](docs/methods.md).
+The toolkit is configuration-driven, with shared processing components and condition-specific research definitions. Commands, definitions and caveats are in the [methods notes](docs/methods.md). A full list of guides and reports is in the [documentation index](docs/README.md).
 
 [Readiness checks](docs/readiness_checks.md) apply explicitly configured thresholds to quality profiles and distinguish passing checks, warnings, failures and unavailable assessments.
 
