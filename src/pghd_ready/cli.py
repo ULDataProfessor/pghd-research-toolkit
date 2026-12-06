@@ -130,6 +130,19 @@ def _prepare(args: argparse.Namespace) -> int:
     return 0
 
 
+def _compare_runs(args: argparse.Namespace) -> int:
+    from .core.run_comparison import compare_run_outputs
+    try:
+        result = compare_run_outputs(args.before, args.after, args.out, args.base_dir,
+                                     before_profile=args.before_profile, after_profile=args.after_profile)
+    except Exception as exc:
+        print(f"Run comparison FAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
+    print(f"Run comparison SUCCESS: {result.summary['n_changes']} changed entries")
+    print(f"Report: {args.out / 'comparison_report.md'}")
+    return 3 if args.fail_on_change and result.summary["has_changes"] else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="pghd-ready")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -186,6 +199,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", required=True, type=Path, help="output directory (should be git-ignored)")
     p.add_argument("--base-dir", type=Path, default=Path.cwd(), help="base for relative paths in the manifest")
     p.set_defaults(func=_prepare)
+    p = sub.add_parser("compare-runs", help="Compare aggregate results and provenance of two ingestion runs.")
+    p.add_argument("--before", required=True, type=Path, help="earlier ingestion output directory")
+    p.add_argument("--after", required=True, type=Path, help="later ingestion output directory")
+    p.add_argument("--before-profile", type=Path, help="optional profile directory linked to the earlier run")
+    p.add_argument("--after-profile", type=Path, help="optional profile directory linked to the later run")
+    p.add_argument("--out", required=True, type=Path, help="absent or empty output directory")
+    p.add_argument("--base-dir", type=Path, default=Path.cwd(), help="common base directory for inputs and outputs")
+    p.add_argument("--fail-on-change", action="store_true", help="exit 3 when compared values change (default: exit 0)")
+    p.set_defaults(func=_compare_runs)
     arguments = sys.argv[1:] if argv is None else argv
     try:
         args = parser.parse_args(arguments)
