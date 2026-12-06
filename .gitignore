@@ -235,6 +235,7 @@ PROJECT_BRIEF.md
 docs/*
 # ...except the public documents
 !docs/event_grouping.md
+!docs/excel_ingestion.md
 !docs/modelling_report.md
 !docs/portability_report.md
 !docs/methods.md
