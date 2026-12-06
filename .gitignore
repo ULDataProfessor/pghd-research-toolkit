@@ -239,6 +239,7 @@ docs/*
 !docs/portability_report.md
 !docs/methods.md
 !docs/source_inspection.md
+!docs/local_import_ui.md
 planning/
 
 # Participant-level generated reports

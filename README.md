@@ -99,6 +99,8 @@ To try ingestion without downloading anything, run the [fictional-data example](
 
 Before mapping a new CSV or Excel workbook, [inspect its sheets, headers and a bounded preview](docs/source_inspection.md) locally with `pghd-ready inspect`.
 
+For a guided import of numeric observations, [start the optional local import screen](docs/local_import_ui.md) with `pghd-ready ui`.
+
 Real research datasets must be downloaded separately and used in accordance with their respective licences. Raw and participant-level data are not distributed in this repository.
 
 ## Design principles
