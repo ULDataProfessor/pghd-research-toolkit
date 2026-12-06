@@ -106,6 +106,7 @@ nonfinite metric values also become `NOT_ASSESSED`; count metrics must be intege
   interval and at least two distinct timestamps. A profile's zero-gap count from
   a single reading is not treated as evidence of passing a gap check.
 - Slot coverage requires that expected interval and at least one distinct timestamp.
+- Distinct-timestamp counts cannot exceed the observation rows with a timestamp, and cannot be zero when such rows exist. Gap and slot checks validate these supporting counts before assessing their metric. Gap counts cannot exceed the number of intervals between distinct timestamps.
 - Source-file coverage requires a positive source-row denominator.
 
 Every unavailable ledger entry includes a machine-readable reason. No unavailable
