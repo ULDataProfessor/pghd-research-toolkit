@@ -69,6 +69,15 @@ def _inspect(args: argparse.Namespace) -> int:
     return 0
 
 
+def _ui(args: argparse.Namespace) -> int:
+    from .local_ui.launcher import launch
+    try:
+        return launch(args.port)
+    except (RuntimeError, ValueError, OSError) as exc:
+        print(f"Local UI FAILED: {exc}", file=sys.stderr)
+        return 1
+
+
 def _interval(text: str) -> tuple[str, float]:
     stream, sep, seconds = text.partition("=")
     if not sep or not stream:
@@ -172,6 +181,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--encoding", default="utf-8-sig", help="CSV text encoding (default: utf-8-sig)")
     p.add_argument("--json", action="store_true", help="emit the inspection report as JSON")
     p.set_defaults(func=_inspect)
+    p = sub.add_parser("ui", help="Start the optional local import screen at http://127.0.0.1:8501.")
+    p.add_argument("--port", type=int, default=8501, help="loopback port (default: 8501)")
+    p.set_defaults(func=_ui)
     p = sub.add_parser("profile", help="Descriptive data-quality profile of a finished ingestion run.")
     p.add_argument("--m1", required=True, type=Path, help="Ingestion output directory (e.g. data/processed/<source>)")
     p.add_argument("--out", required=True, type=Path, help="output directory (should be git-ignored)")
