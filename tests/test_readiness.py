@@ -295,3 +295,31 @@ def test_readiness_consumes_actual_synthetic_profile_outputs(tmp_path):
     assert result.summary["n_participants"] == profile.stream_profile.participant_id.nunique()
     assert len(result.ledger) == result.summary["n_participants"] * len(streams)
     assert set(result.ledger.status) <= {"PASS", "NOT_ASSESSED"}
+
+
+@pytest.mark.parametrize("metric", ["n_distinct_timestamps", "n_gaps", "total_gap_hours", "longest_gap_hours", "slot_coverage"])
+@pytest.mark.parametrize("n,missing,distinct", [(1, 1, 2), (10, 9, 2), (10, 0, 11), (10, 0, 0)])
+def test_inconsistent_timestamp_support_never_passes_readiness(metric, n, missing, distinct):
+    profile = _profile().iloc[:1].assign(n_observations=n, n_timestamp_missing=missing,
+                                        n_distinct_timestamps=distinct)
+    spec = ReadinessSpec(("signal",), (Rule("check", metric, fail=Threshold("<", 0)),))
+    result = assess_profile(profile, spec)
+    assert result.ledger.status.tolist() == ["NOT_ASSESSED"]
+    assert result.ledger.reason.tolist() == ["invalid_metric:n_distinct_timestamps"]
+    assert result.ledger.value.isna().all()
+    assert result.exit_code == 3
+
+
+def test_distinct_timestamp_count_of_zero_is_valid_when_all_timestamps_are_missing():
+    profile = _profile().iloc[:1].assign(n_timestamp_missing=10, n_distinct_timestamps=0)
+    spec = ReadinessSpec(("signal",), (Rule("timestamps", "n_distinct_timestamps", fail=Threshold("<", 1)),))
+    result = assess_profile(profile, spec)
+    assert result.ledger.value.tolist() == [0]
+    assert result.ledger.status.tolist() == ["FAIL"]
+
+
+def test_gap_count_cannot_exceed_number_of_timestamp_intervals():
+    profile = _profile().iloc[:1].assign(n_gaps=10)
+    result = assess_profile(profile, _spec(metric="n_gaps"))
+    assert result.ledger.status.tolist() == ["NOT_ASSESSED"]
+    assert result.ledger.reason.tolist() == ["invalid_metric:n_gaps"]

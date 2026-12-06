@@ -157,6 +157,17 @@ def _number(row: pd.Series, name: str, *, count: bool = False) -> float:
     return float(value)
 
 
+def _distinct_timestamps(row: pd.Series, n: float) -> float:
+    missing = _number(row, "n_timestamp_missing", count=True)
+    if missing > n:
+        raise _Unavailable("invalid_metric:n_timestamp_missing")
+    available = n - missing
+    distinct = _number(row, "n_distinct_timestamps", count=True)
+    if distinct > available or (available > 0 and distinct == 0):
+        raise _Unavailable("invalid_metric:n_distinct_timestamps")
+    return distinct
+
+
 def _metric(row: pd.Series, name: str) -> float:
     n = _number(row, "n_observations", count=True)
     if name == "n_observations":
@@ -180,12 +191,14 @@ def _metric(row: pd.Series, name: str) -> float:
         if duplicates >= available:
             raise _Unavailable("invalid_metric:n_duplicate_timestamp_rows")
         return duplicates / available if name == "duplicate_timestamp_fraction" else duplicates
+    if name == "n_distinct_timestamps":
+        return _distinct_timestamps(row, n)
     if name in GAP_METRICS | {"slot_coverage"}:
         expected = _number(row, "expected_interval_s")
         basis = row.get("expected_interval_basis")
         if expected <= 0 or not isinstance(basis, str) or basis not in {"documented", "configured"}:
             raise _Unavailable("expected_interval_unavailable")
-        distinct = _number(row, "n_distinct_timestamps", count=True)
+        distinct = _distinct_timestamps(row, n)
         if distinct < (2 if name in GAP_METRICS else 1):
             raise _Unavailable("insufficient_timestamps")
     if name == "value_present_fraction" and _number(row, "source_rows", count=True) == 0:
@@ -193,6 +206,8 @@ def _metric(row: pd.Series, name: str) -> float:
     value = _number(row, name, count=name in COUNT_METRICS)
     if name in {"n_value_missing", "n_timestamp_missing", "n_distinct_timestamps"} and value > n:
         raise _Unavailable(f"invalid_metric:{name}")
+    if name == "n_gaps" and value >= distinct:
+        raise _Unavailable("invalid_metric:n_gaps")
     if name == "slot_coverage" and value > 1:
         raise _Unavailable("invalid_metric:slot_coverage")
     return value
