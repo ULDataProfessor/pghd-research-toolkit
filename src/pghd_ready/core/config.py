@@ -423,6 +423,8 @@ class ReadSpec:
     @classmethod
     def parse(cls, where: str, spec: Mapping[str, Any] | None) -> "ReadSpec":
         spec = spec or {}
+        if spec.get("format", "csv") == "xlsx" and "columns" in spec:
+            raise ConfigError(f"{where}: XLSX requires a worksheet header; read.columns applies only to CSV.")
         _check_keys(where, spec, {"encoding", "delimiter", "na_values", "drop_columns", "header_row", "format", "sheet", "columns"})
         if spec.get("format", "csv") == "xlsx" and any(k in spec for k in ("encoding", "delimiter")):
             raise ConfigError(f"{where}: encoding/delimiter apply only to CSV, not XLSX.")

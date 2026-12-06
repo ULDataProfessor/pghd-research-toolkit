@@ -25,6 +25,11 @@ import synthetic_sources as syn
 HEADER = ["User", "Time", "Signal", "Event", "Weight", "Note"]
 
 
+def test_xlsx_rejects_declared_headerless_columns():
+    with pytest.raises(ConfigError, match="XLSX requires a worksheet header"):
+        ReadSpec.parse("read", {"format": "xlsx", "sheet": "Readings", "columns": ["User", "Time"]})
+
+
 def _config(sheets=("Readings",)):
     tables = []
     for i, sheet in enumerate(sheets):
