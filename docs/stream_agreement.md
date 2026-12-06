@@ -48,7 +48,7 @@ These statistics pool repeated observations and weight participants by their num
 
 ## Outputs and Python API
 
-- `pairs.parquet`: matched participant-level values, timestamps, origin flags, available original source lineage, raw values and quality flags. `observation_row_left/right` are 1-based positions in the input `observations.parquet`, independent of a DataFrame's index. `time_difference_s_right_minus_left` records the signed temporal separation in seconds. Keep this file local.
+- `pairs.parquet`: matched participant-level values, timestamps, origin flags, available original source lineage (including optional `source_sheet_left/right` and `source_table_left/right`), raw values and quality flags. `observation_row_left/right` are 1-based positions in the input `observations.parquet`, independent of a DataFrame's index. `time_difference_s_right_minus_left` records the signed temporal separation in seconds. Keep this file local.
 - `agreement_summary.json`: aggregate metrics, policy, concept/unit, origin counts and complete inclusion/exclusion accounting.
 - `agreement_report.md`: aggregate counts, descriptive findings, interpretation limits and provenance hashes.
 - `agreement_manifest.json`: input/config/output hashes, code version, policies and matched row count. Inputs include the source observations, ingestion manifest and agreement YAML.
@@ -64,4 +64,4 @@ result = agree(observations, spec)
 print(result.summary["n_pairs"])
 ```
 
-The direct API requires participant, stream, concept, unit, timestamp, numeric value and sampling-origin columns. Original lineage fields are preserved when present; absent optional lineage fields remain null. It validates the same policies as YAML configuration. `agree_m1_run(config_path, m1_dir, out_dir, base_dir)` writes all four artifacts.
+The direct API requires participant, stream, concept, unit, timestamp, numeric value and sampling-origin columns. Original lineage fields are preserved when present; absent optional lineage fields remain null. A workbook path and row number may occur on both sides, so worksheet and table-selection fields are retained separately for each matched observation. Legacy inputs need neither field, and this preservation requires no Excel dependency. It validates the same policies as YAML configuration. `agree_m1_run(config_path, m1_dir, out_dir, base_dir)` writes all four artifacts.

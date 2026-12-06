@@ -298,3 +298,30 @@ def test_nearest_tolerance_does_not_round_outside_boundary(delta_ns, tolerance_s
     obs.loc[1, "timestamp"] += pd.Timedelta(delta_ns, unit="ns")
     result = agree(obs, _spec(pairing="nearest", tolerance_s=tolerance_s))
     assert result.summary["n_pairs"] == expected
+
+
+@pytest.mark.parametrize("with_worksheet_lineage", [True, False])
+def test_optional_worksheet_lineage_round_trips_without_excel_dependency(tmp_path, with_worksheet_lineage):
+    obs = _simple()
+    obs["source_file"] = "input.xlsx" if with_worksheet_lineage else "input.csv"
+    obs["source_row"] = pd.array([2, 2], dtype="Int64")
+    if with_worksheet_lineage:
+        obs["source_sheet"] = ["First", "Second"]
+        obs["source_table"] = ["first_selection", "second_selection"]
+    config, m1, out = _write_run(tmp_path, obs)
+    result = agree_m1_run(config, m1, out, tmp_path)
+    pairs = pd.read_parquet(out / "pairs.parquet")
+    assert len(pairs) == 1
+    assert pairs.source_row_left.tolist() == pairs.source_row_right.tolist() == [2]
+    assert pairs.source_file_left.tolist() == pairs.source_file_right.tolist()
+    assert pairs.observation_row_left.tolist() == [1] and pairs.observation_row_right.tolist() == [2]
+    for field, left, right in (("source_sheet", "First", "Second"),
+                                ("source_table", "first_selection", "second_selection")):
+        if with_worksheet_lineage:
+            assert pairs[field + "_left"].tolist() == [left]
+            assert pairs[field + "_right"].tolist() == [right]
+        else:
+            assert pairs[field + "_left"].isna().all() and pairs[field + "_right"].isna().all()
+        pd.testing.assert_series_equal(pairs[field + "_left"], result.pairs[field + "_left"])
+    source = pd.read_parquet(m1 / "observations.parquet")
+    assert ("source_sheet" in source) is with_worksheet_lineage
