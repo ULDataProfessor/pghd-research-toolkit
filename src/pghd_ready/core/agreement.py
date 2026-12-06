@@ -83,7 +83,8 @@ def load_agreement(path: str | Path) -> AgreementSpec:
 
 
 _REQUIRED = ("participant_id", "stream_id", "concept", "unit", "timestamp", "value", "is_interpolated")
-_LINEAGE = ("source_dataset", "source_file", "source_row", "source_column", "raw_value", "quality_flags")
+_LINEAGE = ("source_dataset", "source_file", "source_sheet", "source_table", "source_row", "source_column",
+            "raw_value", "quality_flags")
 _SIDE_COLUMNS = ("observation_row", "stream_id", "timestamp", "value", "is_interpolated") + _LINEAGE
 _CAVEAT = (
     "These summaries pool repeated observations and weight participants by their number of pairs. "
