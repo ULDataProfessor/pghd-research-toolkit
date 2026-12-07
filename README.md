@@ -38,7 +38,7 @@ See the [architecture page](demo/architecture.md) for the detailed view.
 | **Data integration** | Configuration-driven CSV ingestion into a common representation of observations, events, participant attributes and data streams. Preserves source context, rejected records and assumptions. |
 | **Data-quality assessment** | Participant-, stream- and day-level profiling of completeness, timestamp coverage, sampling intervals and gaps. |
 | **Consistency checks** | Checks reported values against published definitions. Currently one check: non-HDL cholesterol (Python API). |
-| **Analytical preparation** | Event-based temporal alignment, eligibility assessment and preparation of a breakfast glucose-response research task. |
+| **Analytical preparation** | [Configurable event grouping](docs/event_grouping.md) with membership lineage and attribute coverage; event-based temporal alignment, eligibility assessment and preparation of a breakfast glucose-response research task. |
 | **Predictive evaluation** | A bounded modelling experiment using participant-level validation to evaluate prediction of breakfast glucose-response measures. |
 | **Provenance and reproducibility** | Run manifests, input/output checksums, configuration tracking and code-version metadata. |
 
@@ -60,6 +60,10 @@ Testing on two independently structured research datasets has provided an initia
 
 See the [modelling report](docs/modelling_report.md) and [portability report](docs/portability_report.md) for methodology, results and limitations.
 
+## Comparing observation streams
+
+The [`agree` command](docs/stream_agreement.md) pairs two streams measuring the same concept in the same unit, using exact timestamps or a declared nearest-match tolerance. It records exclusions, sampling-origin policy and pair lineage, and reports descriptive differences. These summaries do not establish clinical interchangeability or external validity.
+
 ## Current scope and limitations
 
 PGHD-Ready is an evolving research toolkit, not a general-purpose healthcare data platform.
@@ -79,7 +83,7 @@ These are planned areas of exploration, not current capabilities:
 
 - **Standards:** apply [Open mHealth](https://www.openmhealth.org/) principles, draw on [OHDSI](https://www.ohdsi.org/) data-quality checks, and assess mapping to the OMOP Common Data Model.
 - **Broader data:** behavioural health (including free text), medication adherence and patient-reported measures.
-- **Further work:** additional data formats, cross-device agreement and more analytical tasks.
+- **Further work:** additional data formats and more analytical tasks.
 
 ## Getting started
 
@@ -122,6 +126,8 @@ I'd welcome input on:
 - Opportunities to test the toolkit against additional public datasets.
 
 Please open a [GitHub issue](https://github.com/lkaleis/pghd-research-toolkit/issues) to share feedback or discuss contributions.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup, synthetic test commands and pull-request guidance.
 
 **Please never include participant-level or other personal health data in issues, pull requests, tests or examples.**
 

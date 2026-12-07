@@ -38,6 +38,18 @@ def _ingest(args: argparse.Namespace) -> int:
     return 0
 
 
+def _agree(args: argparse.Namespace) -> int:
+    from .core.agreement import agree_m1_run
+    try:
+        result = agree_m1_run(args.config, args.m1, args.out, args.base_dir)
+    except Exception as exc:
+        print(f"Stream agreement FAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
+    print(f"Stream agreement SUCCESS: {result.summary['n_pairs']} pairs")
+    print(f"Report: {args.out / 'agreement_report.md'}")
+    return 0
+
+
 def _inspect(args: argparse.Namespace) -> int:
     import json
 
@@ -76,6 +88,19 @@ def _profile(args: argparse.Namespace) -> int:
     return 0
 
 
+def _group_events(args: argparse.Namespace) -> int:
+    from .core.event_groups import group_m1_run
+    try:
+        result = group_m1_run(args.config, args.m1, args.out, args.base_dir)
+    except Exception as exc:
+        print(f"Event grouping FAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
+    print(f"Event grouping SUCCESS: {result.summary['n_source_events']} source events, "
+          f"{result.summary['n_groups']} groups")
+    print(f"Report: {args.out / 'group_report.md'}")
+    return 0
+
+
 def _prepare(args: argparse.Namespace) -> int:
     import importlib
 
@@ -103,6 +128,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", required=True, type=Path, help="output directory (should be git-ignored)")
     p.add_argument("--base-dir", type=Path, default=Path.cwd(), help="base for relative paths in manifest and report")
     p.set_defaults(func=_ingest)
+    p = sub.add_parser("agree", help="Descriptive agreement between two streams from a finished ingestion run.")
+    p.add_argument("--config", required=True, type=Path, help="agreement configuration YAML")
+    p.add_argument("--m1", required=True, type=Path, help="ingestion output directory")
+    p.add_argument("--out", required=True, type=Path, help="absent or empty output directory (should be git-ignored)")
+    p.add_argument("--base-dir", type=Path, default=Path.cwd(), help="common base directory for inputs and outputs")
+    p.set_defaults(func=_agree)
     p = sub.add_parser("inspect", help="Inspect a local CSV or .xlsx source without ingestion or source changes.")
     p.add_argument("path", type=Path, help="local source file")
     p.add_argument("--format", choices=["csv", "xlsx"], help="source format; otherwise use the file extension")
@@ -124,6 +155,12 @@ def main(argv: list[str] | None = None) -> int:
                    help="a gap is an interval longer than this factor x the expected interval (default 1.5)")
     p.add_argument("--base-dir", type=Path, default=Path.cwd(), help="base for relative paths in the manifest")
     p.set_defaults(func=_profile)
+    p = sub.add_parser("group-events", help="Group source events using an explicit gap and optional clock labels.")
+    p.add_argument("--config", required=True, type=Path, help="grouping configuration YAML")
+    p.add_argument("--m1", required=True, type=Path, help="Ingestion output directory")
+    p.add_argument("--out", required=True, type=Path, help="fresh output directory (should be git-ignored)")
+    p.add_argument("--base-dir", type=Path, default=Path.cwd(), help="base for relative paths in the manifest")
+    p.set_defaults(func=_group_events)
     p = sub.add_parser("prepare", help="Analytical preparation for a task: windows, eligibility, analysis table.")
     p.add_argument("--task", required=True, type=Path, help="task configuration YAML (configs/tasks/...)")
     p.add_argument("--m1", required=True, type=Path, help="Ingestion output directory")
