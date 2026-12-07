@@ -27,6 +27,7 @@ def test_header_normalisation():
         (lambda c: c.update(source="Bad-Name"), "lower_snake_case"),
         (lambda c: c["tables"][DEVICE]["observations"][0].update(colour="red"), "unknown keys"),
         (lambda c: c["tables"][DEVICE]["files"].update(path="x.csv"), "exactly one of 'glob' or 'path'"),
+        (lambda c: c["tables"][DEVICE]["files"].update(exclude="user_03.csv"), "list of patterns"),
         (lambda c: c["tables"][DEVICE]["observations"][1].update(stream_id="patch_a"), "stream_id values must be unique"),
         (lambda c: c["tables"][DEVICE]["observations"][3]["scale"].update(basis="structural", evidence=None),
          "basis must be 'documented' or 'assumption'"),
