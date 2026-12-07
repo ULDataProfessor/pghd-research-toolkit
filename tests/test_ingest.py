@@ -163,6 +163,27 @@ def test_declared_columns_must_be_a_list_of_distinct_names():
     with pytest.raises(ConfigError, match="indistinguishable"):
         SourceConfig.from_mapping(syn.libreview_config({"columns": ["Time", " time "]}))
 
+        
+def test_exclude_drops_one_matched_file_and_records_it(tmp_path):
+    root = syn.write_wide_source(tmp_path / "raw")
+    cfg = syn.wide_config()
+    cfg["tables"][DEVICE]["files"]["exclude"] = ["user_03.csv"]
+    res = ingest_source(SourceConfig.from_mapping(cfg), root, syn.concepts())
+    # The app export still has a row for subject 3; only the device file is excluded.
+    assert not res.observations.source_file.str.endswith("user_03.csv").any()
+    assert res.observations.source_file.str.endswith("user_01.csv").any()
+    read = next(r for r in res.transform_log.records if r.operation == "read" and r.table == "device_export")
+    assert read.params["excluded_files"] == ["device_export/user_03/user_03.csv"]
+    assert all("user_03" not in p.as_posix() for p in res.input_files)
+
+
+def test_exclude_that_removes_every_file_fails(tmp_path):
+    root = syn.write_wide_source(tmp_path / "raw")
+    cfg = syn.wide_config()
+    cfg["tables"][DEVICE]["files"]["exclude"] = ["device_export/user_*/*"]
+    with pytest.raises(IngestError, match="every matched file was excluded"):
+        ingest_source(SourceConfig.from_mapping(cfg), root, syn.concepts())
+
 
 @pytest.mark.parametrize("bad", [0, -1, True, "2", 1.5])
 def test_header_row_must_be_a_positive_whole_number(bad):

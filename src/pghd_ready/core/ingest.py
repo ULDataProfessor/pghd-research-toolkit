@@ -28,12 +28,13 @@ Principles enforced here:
 from __future__ import annotations
 
 import csv
+import fnmatch
 import hashlib
 import json
 import re
 from collections import Counter
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
 import numpy as np
@@ -242,6 +243,17 @@ def _rule_mask(rule: RuleSpec, numeric: pd.Series | None, text: pd.Series) -> np
     return text.isin(vals).to_numpy(dtype=bool)
 
 
+def _matches_exclude(rel: str, patterns: tuple[str, ...]) -> bool:
+    """Match a data-root-relative path against ``files.exclude`` patterns.
+
+    A pattern with no slash matches the file name as well as the full relative path, so one bad file can
+    be dropped without rewriting the glob. Patterns are case-sensitive fnmatch patterns.
+    """
+    name = PurePosixPath(rel).name
+    return any(fnmatch.fnmatchcase(rel, pattern) or ("/" not in pattern and fnmatch.fnmatchcase(name, pattern))
+               for pattern in patterns)
+
+
 def _file_key(rel: str) -> str:
     return hashlib.sha1(rel.encode("utf-8")).hexdigest()[:8]
 
@@ -298,6 +310,7 @@ class _Engine:
         self.unselected: list[dict] = []  # filter-column values that no spec selects
         self.diagnostics: list[dict] = []  # per participant x stream diagnostics recorded by transforms
         self.input_files: list[Path] = []
+        self._excluded: dict[str, list[str]] = {}
         self._steps: dict[str, _Step] = {}
         self._used_cols: set[str] = set()
         self._validate_static()
@@ -432,11 +445,24 @@ class _Engine:
             p = self.data_root / t.path
             if not p.is_file():
                 raise IngestError(f"Table {t.name}: file {t.path} not found under data root.")
-            return [p]
-        files = sorted(p for p in self.data_root.glob(t.glob) if p.is_file())
-        if not files:
-            raise IngestError(f"Table {t.name}: no files match {t.glob!r}.")
-        return files
+            files = [p]
+        else:
+            files = sorted(p for p in self.data_root.glob(t.glob) if p.is_file())
+            if not files:
+                raise IngestError(f"Table {t.name}: no files match {t.glob!r}.")
+        if not t.exclude:
+            return files
+        excluded, kept = [], []
+        for path in files:
+            rel = path.relative_to(self.data_root).as_posix()
+            if _matches_exclude(rel, t.exclude):
+                excluded.append(rel)
+            else:
+                kept.append(path)
+        self._excluded[t.name] = excluded
+        if not kept:
+            raise IngestError(f"Table {t.name}: every matched file was excluded by {list(t.exclude)}.")
+        return kept
 
     def _read(self, t: TableSpec, path: Path, rel: str) -> _ParsedFile:
         """Read a delimited file as text, tracking the physical start line of every record."""
@@ -844,6 +870,8 @@ class _Engine:
             rs.fixed_params["header_row"] = t.read.header_row
             rs.fixed_params["lines_above_header_skipped"] = (rs.fixed_params.get("lines_above_header_skipped", 0)
                                                              + pf.n_lines_above_header)
+        if t.exclude:  # logged only when an exclude list is configured, so default runs keep an identical log
+            rs.fixed_params["excluded_files"] = list(self._excluded.get(t.name, []))
 
         df = pf.df
         empty = df.isna().all(axis=1) if len(df.columns) else pd.Series(True, index=df.index)

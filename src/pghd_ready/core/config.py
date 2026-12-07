@@ -460,6 +460,7 @@ class TableSpec:
     name: str
     glob: str | None
     path: str | None
+    exclude: tuple[str, ...]
     participant_id: ParticipantIdSpec
     read: ReadSpec
     timestamp: TimestampSpec | None
@@ -473,9 +474,14 @@ class TableSpec:
                                   "attributes"}, {"name", "files", "participant_id"})
         w = f"{where}[{spec['name']}]"
         files = spec["files"]
-        _check_keys(f"{w}.files", files, {"glob", "path"})
+        _check_keys(f"{w}.files", files, {"glob", "path", "exclude"})
         if ("glob" in files) == ("path" in files):
             raise ConfigError(f"{w}.files: give exactly one of 'glob' or 'path'.")
+        exclude = files.get("exclude") or ()
+        if isinstance(exclude, str) or not isinstance(exclude, (list, tuple)):
+            raise ConfigError(f"{w}.files.exclude: expected a list of patterns.")
+        if not all(isinstance(p, str) and p.strip() for p in exclude):
+            raise ConfigError(f"{w}.files.exclude: each pattern must be a non-empty string.")
         obs = tuple(ObservationSpec.parse(f"{w}.observations", o) for o in spec.get("observations") or [])
         evs = tuple(EventSpec.parse(f"{w}.events", e) for e in spec.get("events") or [])
         atts = tuple(AttributeSpec.parse(f"{w}.attributes", a) for a in spec.get("attributes") or [])
@@ -485,7 +491,7 @@ class TableSpec:
         if (obs or evs) and ts is None:
             raise ConfigError(f"{w}: observations/events require a 'timestamp' spec.")
         return cls(
-            name=spec["name"], glob=files.get("glob"), path=files.get("path"),
+            name=spec["name"], glob=files.get("glob"), path=files.get("path"), exclude=tuple(exclude),
             participant_id=ParticipantIdSpec.parse(f"{w}.participant_id", spec["participant_id"]),
             read=ReadSpec.parse(f"{w}.read", spec.get("read")), timestamp=ts,
             observations=obs, events=evs, attributes=atts,
