@@ -128,6 +128,42 @@ def test_default_header_row_leaves_the_read_log_unchanged(result):
     assert all("(header = 1)" in r.notes for r in read)
 
 
+def test_declared_columns_read_a_headerless_file(tmp_path):
+    text = "01-01-2024 08:00,0,5.4\n01-01-2024 08:15,1,6.1\n01-01-2024 08:30,0,7.0\n"
+    root = tmp_path / "raw"
+    (root / "lv01").mkdir(parents=True)
+    (root / "lv01" / "glucose.csv").write_text(text, encoding="utf-8")
+    cfg = syn.libreview_config({"columns": ["Device Timestamp", "Record Type", "Historic Glucose mmol/L"]})
+    res = ingest_source(SourceConfig.from_mapping(cfg), root, syn.concepts())
+    obs = res.observations.sort_values("source_row")
+    assert obs.source_row.tolist() == [1, 3]
+    assert obs.raw_value.tolist() == ["5.4", "7.0"]
+    read = next(r for r in res.transform_log.records if r.operation == "read")
+    assert read.params["declared_columns"] == 3
+    assert "(header = 1)" not in read.notes
+
+
+def test_declared_columns_can_skip_a_preamble(tmp_path):
+    text = "this file has no header\n01-01-2024 08:00,0,5.4\n"
+    root = tmp_path / "raw"
+    (root / "lv01").mkdir(parents=True)
+    (root / "lv01" / "glucose.csv").write_text(text, encoding="utf-8")
+    cfg = syn.libreview_config({
+        "header_row": 2,
+        "columns": ["Device Timestamp", "Record Type", "Historic Glucose mmol/L"],
+    })
+    res = ingest_source(SourceConfig.from_mapping(cfg), root, syn.concepts())
+    assert res.observations.source_row.tolist() == [2]
+    assert res.observations.raw_value.tolist() == ["5.4"]
+
+
+def test_declared_columns_must_be_a_list_of_distinct_names():
+    with pytest.raises(ConfigError, match="list of column names"):
+        SourceConfig.from_mapping(syn.libreview_config({"columns": "Device Timestamp"}))
+    with pytest.raises(ConfigError, match="indistinguishable"):
+        SourceConfig.from_mapping(syn.libreview_config({"columns": ["Time", " time "]}))
+
+        
 def test_exclude_drops_one_matched_file_and_records_it(tmp_path):
     root = syn.write_wide_source(tmp_path / "raw")
     cfg = syn.wide_config()
