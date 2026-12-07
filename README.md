@@ -60,6 +60,10 @@ Testing on two independently structured research datasets has provided an initia
 
 See the [modelling report](docs/modelling_report.md) and [portability report](docs/portability_report.md) for methodology, results and limitations.
 
+## Comparing observation streams
+
+The [`agree` command](docs/stream_agreement.md) pairs two streams measuring the same concept in the same unit, using exact timestamps or a declared nearest-match tolerance. It records exclusions, sampling-origin policy and pair lineage, and reports descriptive differences. These summaries do not establish clinical interchangeability or external validity.
+
 ## Current scope and limitations
 
 PGHD-Ready is an evolving research toolkit, not a general-purpose healthcare data platform.
@@ -79,7 +83,7 @@ These are planned areas of exploration, not current capabilities:
 
 - **Standards:** apply [Open mHealth](https://www.openmhealth.org/) principles, draw on [OHDSI](https://www.ohdsi.org/) data-quality checks, and assess mapping to the OMOP Common Data Model.
 - **Broader data:** behavioural health (including free text), medication adherence and patient-reported measures.
-- **Further work:** additional data formats, cross-device agreement and more analytical tasks.
+- **Further work:** additional data formats and more analytical tasks.
 
 ## Getting started
 

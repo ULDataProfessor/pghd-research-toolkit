@@ -38,6 +38,18 @@ def _ingest(args: argparse.Namespace) -> int:
     return 0
 
 
+def _agree(args: argparse.Namespace) -> int:
+    from .core.agreement import agree_m1_run
+    try:
+        result = agree_m1_run(args.config, args.m1, args.out, args.base_dir)
+    except Exception as exc:
+        print(f"Stream agreement FAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
+    print(f"Stream agreement SUCCESS: {result.summary['n_pairs']} pairs")
+    print(f"Report: {args.out / 'agreement_report.md'}")
+    return 0
+
+
 def _interval(text: str) -> tuple[str, float]:
     stream, sep, seconds = text.partition("=")
     if not sep or not stream:
@@ -98,6 +110,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", required=True, type=Path, help="output directory (should be git-ignored)")
     p.add_argument("--base-dir", type=Path, default=Path.cwd(), help="base for relative paths in manifest and report")
     p.set_defaults(func=_ingest)
+    p = sub.add_parser("agree", help="Descriptive agreement between two streams from a finished ingestion run.")
+    p.add_argument("--config", required=True, type=Path, help="agreement configuration YAML")
+    p.add_argument("--m1", required=True, type=Path, help="ingestion output directory")
+    p.add_argument("--out", required=True, type=Path, help="absent or empty output directory (should be git-ignored)")
+    p.add_argument("--base-dir", type=Path, default=Path.cwd(), help="common base directory for inputs and outputs")
+    p.set_defaults(func=_agree)
     p = sub.add_parser("profile", help="Descriptive data-quality profile of a finished ingestion run.")
     p.add_argument("--m1", required=True, type=Path, help="Ingestion output directory (e.g. data/processed/<source>)")
     p.add_argument("--out", required=True, type=Path, help="output directory (should be git-ignored)")
