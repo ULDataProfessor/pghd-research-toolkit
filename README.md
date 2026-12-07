@@ -101,6 +101,8 @@ env -u PYTHONPATH .venv/bin/python -m pytest
 
 To try ingestion without downloading anything, run the [fictional-data example](demo/README.md#7-reproduce-the-example). The full worked example uses CGMacros.
 
+Before mapping a new CSV or Excel workbook, [inspect its sheets, headers and a bounded preview](docs/source_inspection.md) locally with `pghd-ready inspect`.
+
 Real research datasets must be downloaded separately and used in accordance with their respective licences. Raw and participant-level data are not distributed in this repository.
 
 ## Design principles
