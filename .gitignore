@@ -235,10 +235,16 @@ PROJECT_BRIEF.md
 docs/*
 # ...except the public documents
 !docs/excel_ingestion.md
+!docs/event_grouping.md
 !docs/modelling_report.md
 !docs/portability_report.md
 !docs/methods.md
+!docs/stream_agreement.md
+!docs/source_inspection.md
 planning/
 
 # Participant-level generated reports
 reports/local/
+
+# Public guide for researcher-declared readiness checks
+!docs/readiness_checks.md

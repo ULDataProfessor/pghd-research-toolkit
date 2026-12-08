@@ -404,6 +404,7 @@ class ReadSpec:
     na_values: tuple[str, ...] = ("",)
     drop_columns: tuple[str, ...] = ()
     header_row: int = 1  # 1-based physical text line or worksheet row; earlier rows are skipped unparsed
+    columns: tuple[str, ...] = ()  # declared names for headerless CSV only
     format: str = "csv"
     sheet: str | None = None
 
@@ -424,18 +425,26 @@ class ReadSpec:
         spec = spec or {}
         if spec.get("format", "csv") == "xlsx" and "columns" in spec:
             raise ConfigError(f"{where}: XLSX requires a worksheet header; read.columns applies only to CSV.")
-        _check_keys(where, spec, {"encoding", "delimiter", "na_values", "drop_columns", "header_row", "format", "sheet"})
+        _check_keys(where, spec, {"encoding", "delimiter", "na_values", "drop_columns", "header_row", "format", "sheet", "columns"})
         if spec.get("format", "csv") == "xlsx" and any(k in spec for k in ("encoding", "delimiter")):
             raise ConfigError(f"{where}: encoding/delimiter apply only to CSV, not XLSX.")
         header_row = spec.get("header_row", 1)
         if isinstance(header_row, bool) or not isinstance(header_row, int) or header_row < 1:
             raise ConfigError(f"{where}.header_row: expected a whole number >= 1 (1-based line), got {header_row!r}.")
+        columns = spec.get("columns") or ()
+        if isinstance(columns, str) or not isinstance(columns, (list, tuple)):
+            raise ConfigError(f"{where}.columns: expected a list of column names.")
+        if not all(isinstance(c, str) and c.strip() for c in columns):
+            raise ConfigError(f"{where}.columns: each column name must be a non-empty string.")
+        normalised = [normalize_header(c) for c in columns]
+        if len(set(normalised)) != len(normalised):
+            raise ConfigError(f"{where}.columns: declared names are indistinguishable after normalisation.")
         return cls(
             encoding=spec.get("encoding", "utf-8-sig"),
             delimiter=spec.get("delimiter", ","),
             na_values=tuple(str(v) for v in spec.get("na_values", [""])),
             drop_columns=tuple(spec.get("drop_columns") or ()),
-            header_row=header_row, format=spec.get("format", "csv"), sheet=spec.get("sheet"),
+            columns=tuple(columns), header_row=header_row, format=spec.get("format", "csv"), sheet=spec.get("sheet"),
         )
 
 
@@ -468,6 +477,7 @@ class TableSpec:
     name: str
     glob: str | None
     path: str | None
+    exclude: tuple[str, ...]
     participant_id: ParticipantIdSpec
     read: ReadSpec
     timestamp: TimestampSpec | None
@@ -481,9 +491,14 @@ class TableSpec:
                                   "attributes"}, {"name", "files", "participant_id"})
         w = f"{where}[{spec['name']}]"
         files = spec["files"]
-        _check_keys(f"{w}.files", files, {"glob", "path"})
+        _check_keys(f"{w}.files", files, {"glob", "path", "exclude"})
         if ("glob" in files) == ("path" in files):
             raise ConfigError(f"{w}.files: give exactly one of 'glob' or 'path'.")
+        exclude = files.get("exclude") or ()
+        if isinstance(exclude, str) or not isinstance(exclude, (list, tuple)):
+            raise ConfigError(f"{w}.files.exclude: expected a list of patterns.")
+        if not all(isinstance(p, str) and p.strip() for p in exclude):
+            raise ConfigError(f"{w}.files.exclude: each pattern must be a non-empty string.")
         obs = tuple(ObservationSpec.parse(f"{w}.observations", o) for o in spec.get("observations") or [])
         evs = tuple(EventSpec.parse(f"{w}.events", e) for e in spec.get("events") or [])
         atts = tuple(AttributeSpec.parse(f"{w}.attributes", a) for a in spec.get("attributes") or [])
@@ -493,7 +508,7 @@ class TableSpec:
         if (obs or evs) and ts is None:
             raise ConfigError(f"{w}: observations/events require a 'timestamp' spec.")
         return cls(
-            name=spec["name"], glob=files.get("glob"), path=files.get("path"),
+            name=spec["name"], glob=files.get("glob"), path=files.get("path"), exclude=tuple(exclude),
             participant_id=ParticipantIdSpec.parse(f"{w}.participant_id", spec["participant_id"]),
             read=ReadSpec.parse(f"{w}.read", spec.get("read")), timestamp=ts,
             observations=obs, events=evs, attributes=atts,
