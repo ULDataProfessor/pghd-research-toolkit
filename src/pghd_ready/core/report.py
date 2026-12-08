@@ -46,6 +46,8 @@ CATEGORY_MEANING = {
     IssueCategory.ASSUMPTION_BASED.value: "values were produced or selected under an explicit assumption",
 }
 REASON_TEXT = {
+    "excel_formula_cell": "selected row contains a formula; formulas are not evaluated or read from caches",
+    "excel_error_cell": "selected row contains an Excel error cell",
     "field_count_mismatch": "row has more fields than the header, so values cannot be assigned to columns",
     "empty_row": "every field in the row is empty",
     "missing_participant_id": "no participant identifier could be determined for the row",
@@ -315,7 +317,7 @@ def render_report(ctx: ReportContext) -> str:
             n_rec, n_rej = int(g["n_records"].sum()), int(g["n_rejected"].sum())
             rows.append([tname, _n(len(g)), _n(g["n_physical_lines"].sum()), _n(n_rec), _n(n_rec - n_rej), _n(n_rej),
                          _n(g["n_blank_lines"].sum()), _n(g["n_short_rows_padded"].sum())])
-        w(_table(["Table", "Files", "Physical lines", "Data records", "Records used", "Records rejected",
+        w(_table(["Table", "Files", "Physical lines/rows", "Data records", "Records used", "Records rejected",
                   "Blank lines skipped", "Short rows padded"], rows))
         w("Records are counted per source row. One source row can produce several standardised records "
           "(for example several streams measured at the same time).\n")
@@ -328,8 +330,8 @@ def render_report(ctx: ReportContext) -> str:
             w(_table(["Table", "Header on line", "Lines above header skipped"],
                      [[tname, _n(int(h)), _n(int(n))] for tname, h, n in above]))
         w("<details><summary>Files processed</summary>\n")
-        w(_table(["Table", "File", "Data records", "Rejected", "Participants"],
-                 [[r.table, r.source_file, _n(r.n_records), _n(r.n_rejected), _n(r.n_participants)]
+        w(_table(["Table", "File", "Sheet", "Data records", "Rejected", "Participants"],
+                 [[r.table, r.source_file, getattr(r, "source_sheet", None) or "", _n(r.n_records), _n(r.n_rejected), _n(r.n_participants)]
                   for r in fs.itertuples()]))
         w("</details>\n")
     else:
@@ -578,9 +580,9 @@ def render_report(ctx: ReportContext) -> str:
                  [[t, f"`{r}`", REASON_TEXT.get(r, ""), _n(len(g))]
                   for (t, r), g in rej.groupby(["table", "reason"], sort=True)]))
         ex = rej.sort_values(["source_file", "source_row"]).head(15)
-        w("First records (file and physical line number; the header is line 1):\n")
-        w(_table(["File", "Line", "Reason", "Detail"],
-                 [[f"`{r.source_file}`", "" if pd.isna(r.source_row) else int(r.source_row), r.reason, r.detail or ""]
+        w("First records (file, worksheet when applicable, and physical line/row number):\n")
+        w(_table(["File", "Sheet", "Line/row", "Reason", "Detail"],
+                 [[f"`{r.source_file}`", getattr(r, "source_sheet", None) or "", "" if pd.isna(r.source_row) else int(r.source_row), r.reason, r.detail or ""]
                   for r in ex.itertuples()]))
         if len(rej) > 15:
             w(f"... and {len(rej) - 15:,} more in `rejected_records.parquet`.\n")
@@ -592,8 +594,9 @@ def render_report(ctx: ReportContext) -> str:
     w("## 11. Where the outputs are\n")
     if ctx.outputs_written:
         w(_table(["File", "Content"], [[f"`{ctx.rel(ctx.out_dir / f)}`", d] for f, d in OUTPUT_DESCRIPTIONS]))
-        w("`source_row` in every table is the 1-based physical line in `source_file` where the record starts "
-          "(header = line 1), so a record can be found with any text editor.\n")
+        w("`source_row` is the 1-based physical text line or worksheet row in the real `source_file`. "
+          "`source_sheet` identifies an XLSX worksheet (null for CSV); `source_table` identifies the configured "
+          "table selection. No sheet name is embedded in a synthetic file path.\n")
     else:
         w(f"No tables or audit files were written. This report is at `{ctx.rel(ctx.out_dir / 'ingestion_report.md')}`.\n")
 

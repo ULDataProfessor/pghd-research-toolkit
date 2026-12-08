@@ -1,4 +1,4 @@
-"""Generic, configuration-driven ingestion of tabular (delimited text) sources.
+"""Generic, configuration-driven ingestion of delimited text and explicitly selected XLSX worksheets.
 
 :func:`ingest_source` reads the files declared in a :class:`SourceConfig` and
 produces the common-representation tables (observations, events,
@@ -9,11 +9,12 @@ run manifest and a human-readable ``ingestion_report.md`` (also on failure).
 
 Principles enforced here:
 
-* All source values are read as text; the original token is kept in
+* Source values enter the pipeline as text; XLSX typed values are explicitly normalized and logged.
+  Text tokens are kept in
   ``raw_value`` (observations, attributes) or ``raw_attributes`` (events).
 * ``source_row`` is the physical line where the record starts in the original
-  file (header = 1 by default; ``read.header_row`` skips metadata lines above
-  the header without parsing them, and line numbers still count them).
+  text file or worksheet row in an XLSX sheet (``source_sheet``). ``read.header_row``
+  skips metadata before the header; source row numbers still count it.
 * Columns are resolved by alias; a missing required column or an ambiguous
   match is an error; a missing optional column is recorded, never guessed.
 * Source rows that cannot be used (no participant ID, missing/unparseable
@@ -28,12 +29,13 @@ Principles enforced here:
 from __future__ import annotations
 
 import csv
+import fnmatch
 import hashlib
 import json
 import re
 from collections import Counter
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
 import numpy as np
@@ -87,18 +89,18 @@ BUILTIN_ANNOTATIONS = AnnotationRegistry.from_mapping(
 )
 
 OBS_COLUMNS = ["participant_id", "source_dataset", "stream_id", "concept", "timestamp", "value", "unit", "raw_value",
-               "is_interpolated", "quality_flags", "source_file", "source_row", "source_column"]
+               "is_interpolated", "quality_flags", "source_file", "source_sheet", "source_table", "source_row", "source_column"]
 EVENT_CORE_COLUMNS = ["participant_id", "source_dataset", "event_id", "event_type", "event_subtype", "raw_label",
-                      "start_time", "end_time", "raw_attributes", "quality_flags", "source_file", "source_row"]
+                      "start_time", "end_time", "raw_attributes", "quality_flags", "source_file", "source_sheet", "source_table", "source_row"]
 ATTR_COLUMNS = ["participant_id", "source_dataset", "concept", "value_num", "value_text", "unit", "raw_value",
-                "measured_at", "measured_at_raw", "quality_flags", "source_file", "source_row", "source_column"]
+                "measured_at", "measured_at_raw", "quality_flags", "source_file", "source_sheet", "source_table", "source_row", "source_column"]
 STREAM_COLUMNS = ["participant_id", "source_dataset", "stream_id", "concept", "device", "declared_native_interval_s",
                   "first_timestamp", "last_timestamp", "n_rows_source", "n_rows_output", "n_sampling_native",
                   "n_sampling_interpolated", "n_sampling_unknown", "quality_flags"]
-DIAGNOSTIC_COLUMNS = ["participant_id", "stream_id", "transform", "key", "value"]
-REJECT_COLUMNS = ["source_dataset", "table", "source_file", "source_row", "record_scope", "participant_id", "reason",
+DIAGNOSTIC_COLUMNS = ["participant_id", "stream_id", "source_sheet", "source_table", "transform", "key", "value"]
+REJECT_COLUMNS = ["source_dataset", "table", "source_file", "source_sheet", "source_row", "record_scope", "participant_id", "reason",
                   "detail", "raw_record"]
-FILE_STAT_COLUMNS = ["table", "source_file", "n_physical_lines", "n_records", "n_blank_lines", "n_short_rows_padded",
+FILE_STAT_COLUMNS = ["table", "source_file", "source_sheet", "read_format", "n_physical_lines", "n_records", "n_blank_lines", "n_short_rows_padded",
                      "n_rejected", "n_participants", "dropped_columns", "unused_columns"]
 # observation columns a transform must never modify on rows it keeps
 _PROTECTED = ["participant_id", "source_dataset", "stream_id", "concept", "unit", "raw_value", "source_column"]
@@ -204,7 +206,9 @@ class _ParsedFile:
     n_blank_lines: int
     n_padded: int
     overlong: list[tuple[int, list[str]]]  # (line, fields) rows with more fields than the header
-    n_lines_above_header: int = 0  # physical lines before read.header_row, skipped without parsing
+    n_lines_above_header: int = 0  # physical lines/worksheet rows before read.header_row
+    rejected: list[tuple[int, str, str, str]] = field(default_factory=list)
+    read_metadata: dict[str, Any] = field(default_factory=dict)
 
 
 def _new_flags(n: int) -> list[list[str]]:
@@ -240,6 +244,17 @@ def _rule_mask(rule: RuleSpec, numeric: pd.Series | None, text: pd.Series) -> np
         raise IngestError(f"Rule operator {op!r} needs numeric values.")
     vals = [str(x)] if op == "equals" else [str(v) for v in x]
     return text.isin(vals).to_numpy(dtype=bool)
+
+
+def _matches_exclude(rel: str, patterns: tuple[str, ...]) -> bool:
+    """Match a data-root-relative path against ``files.exclude`` patterns.
+
+    A pattern with no slash matches the file name as well as the full relative path, so one bad file can
+    be dropped without rewriting the glob. Patterns are case-sensitive fnmatch patterns.
+    """
+    name = PurePosixPath(rel).name
+    return any(fnmatch.fnmatchcase(rel, pattern) or ("/" not in pattern and fnmatch.fnmatchcase(name, pattern))
+               for pattern in patterns)
 
 
 def _file_key(rel: str) -> str:
@@ -298,8 +313,10 @@ class _Engine:
         self.unselected: list[dict] = []  # filter-column values that no spec selects
         self.diagnostics: list[dict] = []  # per participant x stream diagnostics recorded by transforms
         self.input_files: list[Path] = []
+        self._excluded: dict[str, list[str]] = {}
         self._steps: dict[str, _Step] = {}
         self._used_cols: set[str] = set()
+        self._table_sheets = {t.name: t.read.sheet for t in config.tables}
         self._validate_static()
 
     # ------------------------------------------------------------- static validation
@@ -432,28 +449,47 @@ class _Engine:
             p = self.data_root / t.path
             if not p.is_file():
                 raise IngestError(f"Table {t.name}: file {t.path} not found under data root.")
-            return [p]
-        files = sorted(p for p in self.data_root.glob(t.glob) if p.is_file())
-        if not files:
-            raise IngestError(f"Table {t.name}: no files match {t.glob!r}.")
-        return files
+            files = [p]
+        else:
+            files = sorted(p for p in self.data_root.glob(t.glob) if p.is_file())
+            if not files:
+                raise IngestError(f"Table {t.name}: no files match {t.glob!r}.")
+        if not t.exclude:
+            return files
+        excluded, kept = [], []
+        for path in files:
+            rel = path.relative_to(self.data_root).as_posix()
+            if _matches_exclude(rel, t.exclude):
+                excluded.append(rel)
+            else:
+                kept.append(path)
+        self._excluded[t.name] = excluded
+        if not kept:
+            raise IngestError(f"Table {t.name}: every matched file was excluded by {list(t.exclude)}.")
+        return kept
 
     def _read(self, t: TableSpec, path: Path, rel: str) -> _ParsedFile:
-        """Read a delimited file as text, tracking the physical start line of every record."""
+        """Read the explicitly selected format, tracking physical text lines or worksheet rows."""
+        if t.read.format == "xlsx":
+            return self._read_xlsx(t, path, rel)
         with open(path, encoding=t.read.encoding, newline="") as fh:
             skipped = 0
-            while skipped < t.read.header_row - 1:  # lines above the header: counted, never parsed
+            while skipped < t.read.header_row - 1:  # lines above the header or first data row: counted, never parsed
                 if not fh.readline():
-                    raise IngestError(f"{rel}: file ends before the header on line {t.read.header_row} "
+                    what = "first data row" if t.read.columns else "header"
+                    raise IngestError(f"{rel}: file ends before the {what} on line {t.read.header_row} "
                                       f"(read.header_row).")
                 skipped += 1
             reader = csv.reader(fh, delimiter=t.read.delimiter)
-            try:
-                header = next(reader)
-            except StopIteration as exc:
-                raise IngestError(f"{rel}: file is empty." if not skipped else
-                                  f"{rel}: no header on line {t.read.header_row} (read.header_row).") from exc
-            names = _dedupe_header(header)
+            if t.read.columns:
+                names = _dedupe_header(list(t.read.columns))
+            else:
+                try:
+                    header = next(reader)
+                except StopIteration as exc:
+                    raise IngestError(f"{rel}: file is empty." if not skipped else
+                                      f"{rel}: no header on line {t.read.header_row} (read.header_row).") from exc
+                names = _dedupe_header(header)
             records, lines, overlong = [], [], []
             blank = padded = 0
             next_start = skipped + reader.line_num + 1
@@ -484,13 +520,32 @@ class _Engine:
         return _ParsedFile(df, pd.Series(lines, index=df.index, dtype="Int64"), header_map, n_lines,
                            len(records) + len(overlong), blank, padded, overlong, skipped)
 
+    def _read_xlsx(self, t: TableSpec, path: Path, rel: str) -> _ParsedFile:
+        from .xlsx import XlsxError, read_worksheet
+        try:
+            data = read_worksheet(path, t.read, _dedupe_header)
+        except XlsxError as exc:
+            raise IngestError(f"{rel}: {exc}") from exc
+        df = pd.DataFrame(data["records"], columns=data["names"], dtype=object)
+        if len(df):
+            df = df.mask(df.isin(set(t.read.na_values)))
+        header_map = {}
+        for col in df.columns:
+            norm = normalize_header(col)
+            if norm in header_map:
+                raise IngestError(f"{rel}: columns {header_map[norm]!r} and {col!r} are indistinguishable after normalisation.")
+            header_map[norm] = col
+        return _ParsedFile(df, pd.Series(data["lines"], index=df.index, dtype="Int64"), header_map,
+                           data["n_lines"], data["n_records"], data["blank"], 0, data["overlong"],
+                           t.read.header_row - 1, data["rejected"], data["metadata"])
+
     def _resolve(self, table: str, rel: str, role: str, aliases: tuple[str, ...], header_map: dict[str, str],
                  required: bool) -> str | None:
         found = list(dict.fromkeys(header_map[normalize_header(a)] for a in aliases if normalize_header(a) in header_map))
         if len(found) > 1:
             raise IngestError(f"{rel}: {role} matches several columns {found}; aliases must be unambiguous.")
         status = "matched" if found else ("missing_required" if required else "missing_optional")
-        self.resolution.append({"table": table, "file": rel, "role": role, "aliases": "|".join(aliases),
+        self.resolution.append({"table": table, "file": rel, "source_sheet": self._table_sheets[table], "role": role, "aliases": "|".join(aliases),
                                 "matched_column": found[0] if found else None, "status": status})
         if found:
             self._used_cols.add(found[0])
@@ -507,6 +562,7 @@ class _Engine:
     def _reject(self, t: TableSpec, rel: str, line, reason: str, raw_record: str, participant_id=None,
                 detail: str | None = None, scope: str = "source_row") -> None:
         self.rejected.append({"source_dataset": self.cfg.source, "table": t.name, "source_file": rel,
+                              "source_sheet": t.read.sheet,
                               "source_row": None if line is None or pd.isna(line) else int(line),
                               "record_scope": scope, "participant_id": participant_id, "reason": reason,
                               "detail": detail, "raw_record": raw_record})
@@ -622,6 +678,8 @@ class _Engine:
             "is_interpolated": pd.array([origin] * n, dtype="boolean"),
             "quality_flags": flags,
             "source_file": rel,
+            "source_sheet": t.read.sheet,
+            "source_table": t.name,
             "source_row": pf.lines.loc[sub_idx].to_numpy(),
             "source_column": col,
         })
@@ -662,13 +720,16 @@ class _Engine:
         out: dict[str, Any] = {
             "participant_id": pid.loc[idx].to_numpy(),
             "source_dataset": self.cfg.source,
-            "event_id": [f"{p}:{e.event_type}:{_file_key(rel)}:{line}" for p, line in zip(pid.loc[idx], lines)],
+            "event_id": [f"{p}:{e.event_type}:{_file_key(rel if t.read.sheet is None else json.dumps([rel, t.read.sheet, t.name]))}:{line}"
+                         for p, line in zip(pid.loc[idx], lines)],
             "event_type": e.event_type,
             "event_subtype": None,
             "raw_label": None,
             "start_time": ts.loc[idx].reset_index(drop=True),
             "end_time": pd.Series(pd.NaT, index=range(n), dtype=ts.dtype),
             "source_file": rel,
+            "source_sheet": t.read.sheet,
+            "source_table": t.name,
             "source_row": lines,
         }
         if e.subtype:
@@ -787,6 +848,8 @@ class _Engine:
             "measured_at_raw": measured_raw,
             "quality_flags": flags,
             "source_file": rel,
+            "source_sheet": t.read.sheet,
+            "source_table": t.name,
             "source_row": pf.lines.loc[idx].to_numpy(),
             "source_column": col,
         })
@@ -810,12 +873,15 @@ class _Engine:
     # ------------------------------------------------------------- one file
     def _process_file(self, t: TableSpec, path: Path, parts: dict) -> None:
         rel = path.relative_to(self.data_root).as_posix()
-        self.input_files.append(path)
+        if path.resolve() not in {p.resolve() for p in self.input_files}:
+            self.input_files.append(path)
         pf = self._read(t, path, rel)
         self._used_cols = set()
         for line, fields in pf.overlong:
             self._reject(t, rel, line, "field_count_mismatch", json.dumps({"fields": fields}, ensure_ascii=False),
                          detail=f"{len(fields)} fields but the header has {len(pf.df.columns)} columns")
+        for line, reason, raw, detail in pf.rejected:
+            self._reject(t, rel, line, reason, raw, detail=detail)
         original = pf.df
         dropped = []
         for alias in t.read.drop_columns:
@@ -826,9 +892,20 @@ class _Engine:
             pf.df = pf.df.drop(columns=dropped)
             pf.header_map = {k: v for k, v in pf.header_map.items() if v not in dropped}
 
-        rs = self._step(f"{t.name}.read", "read", t.name, None, function="core.ingest.read_delimited")
-        rs.notes.add(f"all values read as text; source_row = physical start line (header = {t.read.header_row})")
-        self._count(rs, pf.n_records, len(pf.df), encoding=t.read.encoding, delimiter=t.read.delimiter)
+        reader_name = "core.xlsx.read_worksheet" if t.read.format == "xlsx" else "core.ingest.read_delimited"
+        rs = self._step(f"{t.name}.read", "read", t.name, None, function=reader_name)
+        if t.read.format == "xlsx":
+            rs.notes.add("typed cells normalized to canonical text; source_row = 1-based worksheet row; "
+                         "no formula evaluation, merged filling, display-format conversion or timezone inference")
+            rs.fixed_params.setdefault("workbooks", []).append({"source_file": rel, **pf.read_metadata})
+            self._count(rs, pf.n_records, len(pf.df), format="xlsx", source_sheet=t.read.sheet)
+        else:
+            if t.read.columns:
+                rs.notes.add("column names were declared in configuration; this file has no header row")
+                rs.fixed_params["declared_columns"] = len(t.read.columns)
+            else:
+                rs.notes.add(f"all values read as text; source_row = physical start line (header = {t.read.header_row})")
+            self._count(rs, pf.n_records, len(pf.df), encoding=t.read.encoding, delimiter=t.read.delimiter)
         rs.fixed_params["files"] = rs.fixed_params.get("files", 0) + 1
         rs.fixed_params["blank_lines_skipped"] = rs.fixed_params.get("blank_lines_skipped", 0) + pf.n_blank_lines
         rs.fixed_params["short_rows_padded"] = rs.fixed_params.get("short_rows_padded", 0) + pf.n_padded
@@ -836,6 +913,8 @@ class _Engine:
             rs.fixed_params["header_row"] = t.read.header_row
             rs.fixed_params["lines_above_header_skipped"] = (rs.fixed_params.get("lines_above_header_skipped", 0)
                                                              + pf.n_lines_above_header)
+        if t.exclude:  # logged only when an exclude list is configured, so default runs keep an identical log
+            rs.fixed_params["excluded_files"] = list(self._excluded.get(t.name, []))
 
         df = pf.df
         empty = df.isna().all(axis=1) if len(df.columns) else pd.Series(True, index=df.index)
@@ -881,14 +960,15 @@ class _Engine:
             counts = df.loc[ok, wcol].str.strip().fillna("<empty>").value_counts()
             for v, cnt in counts.items():
                 if v not in vals:
-                    self.unselected.append({"table": t.name, "source_file": rel, "column": wcol, "value": v,
+                    self.unselected.append({"table": t.name, "source_file": rel, "source_sheet": t.read.sheet, "column": wcol, "value": v,
                                             "n_rows": int(cnt)})
 
         used = self._used_cols
         self.file_stats.append({
-            "table": t.name, "source_file": rel, "n_physical_lines": pf.n_physical_lines, "n_records": pf.n_records,
+            "table": t.name, "source_file": rel, "source_sheet": t.read.sheet, "read_format": t.read.format,
+            "n_physical_lines": pf.n_physical_lines, "n_records": pf.n_records,
             "n_blank_lines": pf.n_blank_lines, "n_short_rows_padded": pf.n_padded,
-            "n_rejected": int((~ok).sum()) + len(pf.overlong), "n_participants": int(pid[ok].nunique()),
+            "n_rejected": int((~ok).sum()) + len(pf.overlong) + len(pf.rejected), "n_participants": int(pid[ok].nunique()),
             "dropped_columns": "|".join(dropped),
             "unused_columns": "|".join(c for c in df.columns if c not in used),
         })
@@ -905,7 +985,8 @@ class _Engine:
                 if "is_interpolated" in res:
                     res["is_interpolated"] = res["is_interpolated"].astype("boolean")
                 for k, v in ctx.diagnostics.items():
-                    self.diagnostics.append({"participant_id": pid, "stream_id": o.stream_id, "transform": tr.name,
+                    self.diagnostics.append({"participant_id": pid, "stream_id": o.stream_id,
+                                             "source_sheet": t.read.sheet, "source_table": t.name, "transform": tr.name,
                                              "key": k, "value": None if v is None else str(v)})
                 removed, added = self._check_transform_output(tr, g, res)
                 for _, r in removed.iterrows():
@@ -934,9 +1015,9 @@ class _Engine:
         name = tr.name
         if list(after.columns) != list(before.columns):
             raise IngestError(f"Transform {name} changed the table columns.")
-        keys = ["source_file", "source_row", "timestamp"]
+        keys = ["source_file", "source_sheet", "source_table", "source_row", "timestamp"]
         if after.duplicated(keys).any():
-            raise IngestError(f"Transform {name} produced duplicate (source_file, source_row, timestamp) keys.")
+            raise IngestError(f"Transform {name} produced duplicate source file/sheet/table/row/timestamp keys.")
         declared, explanatory = set(tr.flags), self._explanatory_flags(tr)
         m = after.reset_index(drop=True).merge(before, on=keys, how="left", suffixes=("", "_before"), indicator=True)
         is_new = (m["_merge"] == "left_only").to_numpy()
@@ -1002,10 +1083,10 @@ class _Engine:
         return result
 
     def resolution_frame(self) -> pd.DataFrame:
-        return pd.DataFrame(self.resolution, columns=["table", "file", "role", "aliases", "matched_column", "status"])
+        return pd.DataFrame(self.resolution, columns=["table", "file", "source_sheet", "role", "aliases", "matched_column", "status"])
 
     def unselected_frame(self) -> pd.DataFrame:
-        return pd.DataFrame(self.unselected, columns=["table", "source_file", "column", "value", "n_rows"])
+        return pd.DataFrame(self.unselected, columns=["table", "source_file", "source_sheet", "column", "value", "n_rows"])
 
     def _finalise_observations(self, parts: dict[str, list[pd.DataFrame]]):
         frames, stream_rows = [], []

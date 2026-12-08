@@ -1,0 +1,20 @@
+# Illustrative policy only. Replace the stream name and justify every threshold
+# for the research question; these are not defaults or validated eligibility rules.
+readiness:
+  required_streams: [example_signal]
+  rules:
+    - id: missing_values
+      metric: value_missing_fraction
+      warn: {op: ">", threshold: 0.05}
+      fail: {op: ">", threshold: 0.20}
+    - id: duplicate_timestamps
+      metric: duplicate_timestamp_fraction
+      warn: {op: ">", threshold: 0}
+      fail: {op: ">", threshold: 0.10}
+    - id: longest_gap
+      metric: longest_gap_hours
+      warn: {op: ">", threshold: 0.5}
+      fail: {op: ">", threshold: 2}
+  note: >-
+    Fictional example illustrating declared thresholds. Gap checks require a
+    documented or explicitly configured expected interval in the source profile.
