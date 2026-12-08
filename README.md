@@ -44,6 +44,8 @@ See the [architecture page](demo/architecture.md) for the detailed view.
 
 The toolkit is configuration-driven, with shared processing components and condition-specific research definitions. Commands, definitions and caveats are in the [methods notes](docs/methods.md).
 
+[Readiness checks](docs/readiness_checks.md) apply explicitly configured thresholds to quality profiles and distinguish passing checks, warnings, failures and unavailable assessments.
+
 ## Tested on
 
 | Dataset | Work performed |

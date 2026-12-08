@@ -11,6 +11,7 @@
                        --out data/processed/<source>/tasks/<task>
 
 Exit codes: 0 = success, 0 = completed with warnings (see the report), 1 = failed.
+For ``assess`` only: 2 = a declared failure threshold matched, 3 = incomplete assessment (NOT_ASSESSED).
 The ``ingest`` command writes an ``ingestion_report.md`` to ``--out`` even when ingestion fails.
 """
 
@@ -88,6 +89,18 @@ def _profile(args: argparse.Namespace) -> int:
     return 0
 
 
+def _assess(args: argparse.Namespace) -> int:
+    from .core.readiness import assess_profile_run
+    try:
+        result = assess_profile_run(args.profile, args.config, args.out, args.base_dir)
+    except Exception as exc:
+        print(f"Readiness assessment ERROR: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
+    print(f"Readiness assessment {result.summary['overall_status']}")
+    print(f"Report: {args.out / 'readiness_report.md'}")
+    return result.exit_code
+
+
 def _group_events(args: argparse.Namespace) -> int:
     from .core.event_groups import group_m1_run
     try:
@@ -155,6 +168,12 @@ def main(argv: list[str] | None = None) -> int:
                    help="a gap is an interval longer than this factor x the expected interval (default 1.5)")
     p.add_argument("--base-dir", type=Path, default=Path.cwd(), help="base for relative paths in the manifest")
     p.set_defaults(func=_profile)
+    p = sub.add_parser("assess", help="Assess profile metrics against researcher-declared thresholds.")
+    p.add_argument("--profile", required=True, type=Path, help="completed profiling output directory")
+    p.add_argument("--config", required=True, type=Path, help="readiness rules YAML")
+    p.add_argument("--out", required=True, type=Path, help="fresh output directory (should be git-ignored)")
+    p.add_argument("--base-dir", type=Path, default=Path.cwd(), help="base for relative paths in the manifest")
+    p.set_defaults(func=_assess)
     p = sub.add_parser("group-events", help="Group source events using an explicit gap and optional clock labels.")
     p.add_argument("--config", required=True, type=Path, help="grouping configuration YAML")
     p.add_argument("--m1", required=True, type=Path, help="Ingestion output directory")
@@ -167,7 +186,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", required=True, type=Path, help="output directory (should be git-ignored)")
     p.add_argument("--base-dir", type=Path, default=Path.cwd(), help="base for relative paths in the manifest")
     p.set_defaults(func=_prepare)
-    args = parser.parse_args(argv)
+    arguments = sys.argv[1:] if argv is None else argv
+    try:
+        args = parser.parse_args(arguments)
+    except SystemExit as exc:
+        # Assess reserves 2 for a completed run with a matched failure threshold.
+        if arguments and arguments[0] == "assess" and exc.code == 2:
+            return 1
+        raise
     return args.func(args)
 
 
