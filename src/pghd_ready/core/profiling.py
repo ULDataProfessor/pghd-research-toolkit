@@ -156,16 +156,24 @@ def profile_observations(observations: pd.DataFrame, streams: pd.DataFrame,
     prof = prof.merge(exp, on="stream_id", how="left")
     prof["expected_interval_basis"] = prof["expected_interval_basis"].fillna("none")
 
-    # completeness against the source file rows (wide files: one row per time point). The denominator is
-    # the rows of the files THIS stream's observations came from, per participant and stream: a source that
-    # puts streams in separate files (e.g. one CGM file and one HR file per participant) must not divide
-    # one stream's count by the other stream's rows.
+    # Completeness uses the selected file/sheet/configured table (wide inputs: one row per time point).
+    # A stream's denominator must not include another sheet or a second selection of the same file.
+    # Legacy tables lacking sheet/table lineage retain the original file-only denominator.
     prof["source_rows"] = np.nan
     if file_stats is not None and len(file_stats) and "source_file" in obs:
-        files = obs[KEY + ["source_file"]].drop_duplicates()
-        n_rec = file_stats.groupby("source_file")["n_records"].sum()
-        per_key = (files.assign(n=files["source_file"].map(n_rec)).groupby(KEY)["n"].sum(min_count=1)
-                   .rename("source_rows"))
+        selection = ["source_file"]
+        stats = file_stats.rename(columns={"table": "source_table"})
+        for col in ("source_sheet", "source_table"):
+            if col in obs and col in stats:
+                selection.append(col)
+        files = obs[KEY + selection].drop_duplicates().copy()
+        for col in selection:
+            # CSV audit round-trips infer all-empty sheet fields as float; join nullable strings consistently.
+            files[col] = files[col].astype("string")
+            stats[col] = stats[col].astype("string")
+        n_rec = stats.groupby(selection, dropna=False, as_index=False)["n_records"].sum()
+        per_key = (files.merge(n_rec, on=selection, how="left", validate="many_to_one")
+                   .groupby(KEY)["n_records"].sum(min_count=1).rename("source_rows"))
         prof = prof.drop(columns="source_rows").merge(per_key.reset_index(), on=KEY, how="left")
     prof["value_present_fraction"] = (prof["n_observations"] - prof["n_value_missing"]) / prof["source_rows"]
 

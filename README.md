@@ -35,7 +35,7 @@ See the [architecture page](demo/architecture.md) for the detailed view.
 
 | Capability | Current implementation |
 |---|---|
-| **Data integration** | Configuration-driven CSV ingestion into a common representation of observations, events, participant attributes and data streams. Preserves source context, rejected records and assumptions. |
+| **Data integration** | Configuration-driven CSV and XLSX worksheet ingestion into a common representation of observations, events, participant attributes and data streams. Preserves source context, rejected records and assumptions. |
 | **Data-quality assessment** | Participant-, stream- and day-level profiling of completeness, timestamp coverage, sampling intervals and gaps. |
 | **Consistency checks** | Checks reported values against published definitions. Currently one check: non-HDL cholesterol (Python API). |
 | **Analytical preparation** | [Configurable event grouping](docs/event_grouping.md) with membership lineage and attribute coverage; event-based temporal alignment, eligibility assessment and preparation of a breakfast glucose-response research task. |
@@ -72,7 +72,7 @@ PGHD-Ready is an evolving research toolkit, not a general-purpose healthcare dat
 
 Current limitations include:
 
-- CSV inputs only.
+- CSV and explicitly selected XLSX worksheets; see [Excel ingestion](docs/excel_ingestion.md) for installation and handling policies.
 - Limited consistency rules.
 - One implemented analytical task: breakfast glucose response.
 - One predictive modelling experiment, with a follow-up refinement.
